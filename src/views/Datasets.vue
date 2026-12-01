@@ -4,6 +4,9 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import { isTauri } from '../lib/engine'
 import { addDataset, datasets, deleteDataset } from '../lib/datasets'
 import { selectedProject } from '../lib/projects'
+import { useEngineStore } from '../stores/engine'
+
+const engine = useEngineStore()
 
 const name = ref('')
 const rawAudios = ref<string[]>([])
@@ -67,10 +70,23 @@ function askDelete(ids: string[]) {
   if (ids.length) deleteIds.value = ids
 }
 
-function confirmDelete() {
+async function confirmDelete() {
   if (!deleteIds.value) return
-  for (const id of deleteIds.value) deleteDataset(id)
-  checked.value = checked.value.filter((id) => !deleteIds.value!.includes(id))
+  const ids = [...deleteIds.value]
+  error.value = ''
+  try {
+    for (const id of ids) {
+      const dataset = datasets.value.find((item) => item.id === id)
+      if (dataset && engine.client) {
+        await engine.client.deleteDatasetFiles(dataset.slicesDir, dataset.listPath)
+      }
+      deleteDataset(id)
+    }
+    message.value = `已删除 ${ids.length} 个数据集，切片目录与清单文件已清理`
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+  checked.value = checked.value.filter((id) => !ids.includes(id))
   deleteIds.value = null
 }
 </script>
@@ -141,7 +157,7 @@ function confirmDelete() {
     <ConfirmDialog
       :open="Boolean(deleteIds)"
       title="删除数据集"
-      :message="deleteIds ? `确定删除选中的 ${deleteIds.length} 个数据集？\n只删除数据集记录，不删除原始音频文件。` : ''"
+      :message="deleteIds ? `确定删除选中的 ${deleteIds.length} 个数据集？\n将同时删除切片目录和训练清单文件；原始音频保留。` : ''"
       confirm-text="删除"
       danger
       @confirm="confirmDelete"

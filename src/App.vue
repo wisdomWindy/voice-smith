@@ -24,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/datasets', label: '数据集', icon: 'datasets', hint: '导入 / 切片' },
   { to: '/preprocess', label: '预处理', icon: 'preprocess', hint: '特征提取' },
   { to: '/training', label: '训练', icon: 'training', hint: '冒烟 / 长训' },
+  { to: '/models', label: '模型', icon: 'models', hint: '训练产出' },
   { to: '/', label: '推理', icon: 'inference', hint: '试听 / 导出' },
   { to: '/tasks', label: '任务', icon: 'tasks', hint: '队列 / 日志' },
   { to: '/settings', label: '设置', icon: 'settings', hint: '环境 / 更新' },

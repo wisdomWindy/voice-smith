@@ -29,6 +29,15 @@ async function remove(item: ModelFile) {
   }
 }
 
+async function openFolder(item: ModelFile) {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_folder', { path: item.path })
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
 function size(bytes: number) {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
@@ -66,7 +75,10 @@ watch(
               <td class="mono small">{{ item.name }}</td>
               <td>{{ size(item.size) }}</td>
               <td class="muted small">{{ item.modified_at.slice(0, 19).replace('T', ' ') }}</td>
-              <td><button class="button danger small" @click="remove(item)">删除</button></td>
+              <td class="row gap">
+                <button class="button ghost small" @click="openFolder(item)">打开文件夹</button>
+                <button class="button danger small" @click="remove(item)">删除</button>
+              </td>
             </tr>
             <tr v-if="!items.length"><td colspan="6" class="muted">还没有训练模型。</td></tr>
           </tbody>

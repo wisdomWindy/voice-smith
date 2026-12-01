@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import { isTauri, type Job, type TaskInfo, type Training } from '../lib/engine'
-import { datasets } from '../lib/datasets'
+import { datasets, updateDataset } from '../lib/datasets'
 import { taskDetail, taskLabel, taskPercent, taskStatusLabel, taskStatusTone } from '../lib/taskView'
 
 const engine = useEngineStore()
@@ -95,6 +95,35 @@ async function cancelTask(item: TaskInfo) {
   await load()
 }
 
+async function deleteTask(item: TaskInfo) {
+  if (!engine.client) return
+  if (!window.confirm(`删除任务「${item.title}」？将同时删除它的切片目录和训练清单。`)) return
+  error.value = ''
+  try {
+    await engine.client.deleteTask(item.id)
+    const payload = item.payload as { dataset_id?: string } | undefined
+    if (payload?.dataset_id) {
+      const dataset = datasets.value.find((row) => row.id === payload.dataset_id)
+      if (dataset) updateDataset(dataset.id, { status: 'raw', listPath: undefined, slicesDir: undefined })
+    }
+    await load()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+async function deleteTraining(item: Training) {
+  if (!engine.client) return
+  if (!window.confirm(`删除训练「${item.exp_name}」？将删除实验目录、模型文件和对应的微调音色。`)) return
+  error.value = ''
+  try {
+    await engine.client.deleteTraining(item.id)
+    await load()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
 onMounted(() => {
   void load()
   timer = window.setInterval(() => void load(), 3000)
@@ -141,7 +170,10 @@ onUnmounted(() => {
               <td><span class="tag" :class="taskStatusTone(item.status)">{{ taskStatusLabel(item.status) }}</span></td>
               <td>{{ taskPercent(item.progress) }}%</td>
               <td class="cell-wrap">{{ taskDetail(item) }}</td>
-              <td><button v-if="isActive(item.status)" class="button ghost small" @click="cancelTask(item)">取消</button></td>
+              <td class="row gap">
+                <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTask(item)">取消</button>
+                <button v-if="!isActive(item.status)" class="button danger small" @click="deleteTask(item)">删除</button>
+              </td>
             </tr>
             <tr v-if="!tasks.length"><td colspan="5" class="muted">还没有后台任务。</td></tr>
           </tbody>
@@ -161,6 +193,7 @@ onUnmounted(() => {
               <td class="cell-wrap">{{ item.detail || '—' }}</td>
               <td class="row gap">
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTraining(item)">取消</button>
+                <button v-if="!isActive(item.status)" class="button danger small" @click="deleteTraining(item)">删除</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status) && item.output_dir" class="button ghost small" @click="resumeTraining(item)">继续</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="retryTraining(item)">重试</button>
               </td>
@@ -185,7 +218,7 @@ onUnmounted(() => {
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelJob(item)">取消</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="retryJob(item)">重试</button>
                 <button v-if="item.status === 'succeeded' && item.audio_path" class="button ghost small" @click="openFolder(item)">打开文件夹</button>
-                <button v-if="item.status === 'succeeded' && item.audio_path" class="button ghost small" @click="deleteAudio(item)">删除</button>
+                <button v-if="['succeeded', 'failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="deleteAudio(item)">删除</button>
               </td>
             </tr>
             <tr v-if="!jobs.length"><td colspan="4" class="muted">还没有推理任务。</td></tr>

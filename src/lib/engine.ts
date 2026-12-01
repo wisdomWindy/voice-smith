@@ -424,6 +424,17 @@ export class EngineClient {
     return (await response.json()) as Training
   }
 
+  async deleteTraining(id: string): Promise<void> {
+    await this.request(`/api/v1/trainings/${id}`, { method: 'DELETE' })
+  }
+
+  async deleteDatasetFiles(slicesDir?: string, listPath?: string): Promise<void> {
+    await this.request('/api/v1/datasets/delete-files', {
+      method: 'POST',
+      body: JSON.stringify({ slices_dir: slicesDir || null, list_path: listPath || null }),
+    })
+  }
+
   async assets(): Promise<AssetReport> {
     const response = await this.request('/api/v1/assets')
     return (await response.json()) as AssetReport
@@ -461,6 +472,10 @@ export class EngineClient {
   async cancelTask(taskId: string): Promise<TaskInfo> {
     const response = await this.request(`/api/v1/tasks/${taskId}/cancel`, { method: 'POST' })
     return (await response.json()) as TaskInfo
+  }
+
+  async deleteTask(taskId: string): Promise<void> {
+    await this.request(`/api/v1/tasks/${taskId}`, { method: 'DELETE' })
   }
 
   async verifyAssets(): Promise<AssetReport> {

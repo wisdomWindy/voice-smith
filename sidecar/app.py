@@ -1339,6 +1339,79 @@ def training_resume(training_id: str) -> dict[str, Any]:
     return get_training(training_id) or record
 
 
+@app.delete("/api/v1/tasks/{task_id}", dependencies=[Depends(require_token)])
+def task_delete(task_id: str) -> dict[str, Any]:
+    row = task_queue.get(task_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="task not found")
+    if row["status"] in {"queued", "running", "cancelling"}:
+        raise HTTPException(status_code=409, detail="请先取消任务再删除")
+    result = row.get("result") or {}
+    root = (DATA_DIR / "datasets").resolve()
+    removed: list[str] = []
+    for key in ("slices_dir", "list_path"):
+        raw = result.get(key)
+        if not raw:
+            continue
+        target = Path(str(raw)).expanduser().resolve()
+        if target == root or root not in target.parents:
+            continue
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink(missing_ok=True)
+        removed.append(str(target))
+    task_queue.delete(task_id)
+    return {"ok": True, "removed": removed}
+
+
+@app.delete("/api/v1/trainings/{training_id}", dependencies=[Depends(require_token)])
+def training_delete(training_id: str) -> dict[str, Any]:
+    record = get_training(training_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="training not found")
+    if record["status"] in {"queued", "running", "cancelling"}:
+        raise HTTPException(status_code=409, detail="请先停止训练再删除")
+    exp_root = (DATA_DIR / "training" / "experiments").resolve()
+    exp_dir_raw = str(record.get("output_dir") or "")
+    if exp_dir_raw:
+        target = Path(exp_dir_raw).expanduser().resolve()
+        if target != exp_root and exp_root in target.parents and target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+    log_raw = str(record.get("log_path") or "")
+    if log_raw:
+        Path(log_raw).unlink(missing_ok=True)
+    voice_id = f"trained_{training_id[-6:]}"
+    removed_voice = delete_voice(voice_id) if get_voice(voice_id) else False
+    with LOCK, closing(connect()) as conn:
+        conn.execute("DELETE FROM trainings WHERE id = ?", (training_id,))
+        conn.commit()
+    return {"ok": True, "voice_removed": removed_voice}
+
+
+class DatasetFilesRequest(BaseModel):
+    slices_dir: Optional[str] = None
+    list_path: Optional[str] = None
+
+
+@app.post("/api/v1/datasets/delete-files", dependencies=[Depends(require_token)])
+def dataset_delete_files(req: DatasetFilesRequest) -> dict[str, Any]:
+    root = (DATA_DIR / "datasets").resolve()
+    removed: list[str] = []
+    for raw in (req.slices_dir, req.list_path):
+        if not raw:
+            continue
+        target = Path(str(raw)).expanduser().resolve()
+        if target == root or root not in target.parents:
+            continue
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        elif target.exists():
+            target.unlink(missing_ok=True)
+        removed.append(str(target))
+    return {"ok": True, "removed": removed}
+
+
 class AssetImportRequest(BaseModel):
     asset_id: str
     source_path: str

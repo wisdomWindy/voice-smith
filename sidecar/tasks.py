@@ -115,6 +115,10 @@ def create(kind: str, title: str, payload: dict[str, Any]) -> dict[str, Any]:
     return get(task_id)  # type: ignore[return-value]
 
 
+def delete(task_id: str) -> None:
+    with WRITE_LOCK, _connect() as conn:
+        conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+
 def cancel(task_id: str) -> dict[str, Any]:
     row = get(task_id)
     if not row:
