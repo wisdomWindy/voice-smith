@@ -1111,9 +1111,9 @@ def training_callback(training_id: str, **fields: Any) -> None:
         fields["finished_at"] = now_iso()
     fields["status"] = status
     update_training(training_id, **fields)
-    if status == "succeeded":
+    if status in {"succeeded", "cancelled"}:
         record = get_training(training_id)
-        if record:
+        if record and record.get("s1_model") and record.get("s2_model"):
             register_trained_voice(training_id, record, record.get("s1_model"), record.get("s2_model"))
 
 
