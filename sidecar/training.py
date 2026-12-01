@@ -40,13 +40,27 @@ class TrainingCancelled(Exception):
     pass
 
 
+def _plain(path: Path | str) -> Path:
+    """Drop the Windows extended-length prefix.
+
+    The app passes the engine root as ``\\?\D:\...``. ``importlib`` turns a
+    relative script path into an extended absolute path while keeping forward
+    slashes, and Windows then rejects it with ``OSError: [Errno 22]`` (this is
+    what broke G2PW during 1-get-text). Normalising the cwd and args avoids it.
+    """
+    text = str(path)
+    if text.startswith("\\\\?\\"):
+        text = text[4:]
+    return Path(text)
+
 def configure(data_dir: Path, engine_root: Path) -> None:
     global ROOT, ENGINE, _WEIGHTS
+    data_dir = _plain(data_dir)
     ROOT = data_dir / "training"
     os.environ[engine_paths.DATA_ENV] = str(data_dir)
-    report = engine_paths.ensure_mounts(engine_root)
-    ENGINE = Path(report.get("engine_root") or engine_root)
-    _WEIGHTS = engine_paths.weights_root()
+    report = engine_paths.ensure_mounts(_plain(engine_root))
+    ENGINE = _plain(report.get("engine_root") or engine_root)
+    _WEIGHTS = _plain(engine_paths.weights_root())
     ROOT.mkdir(parents=True, exist_ok=True)
 
 
@@ -136,6 +150,8 @@ _ENGINE_PATH_BOOTSTRAP = (
 
 
 def _python_command(script: Path, engine: Path) -> list[str]:
+    script = _plain(script)
+    engine = _plain(engine)
     if getattr(sys, "frozen", False):
         return [sys.executable, "--run-script", str(script), "--engine", str(engine)]
     if script.name.startswith("s2_train_v3"):
@@ -158,7 +174,7 @@ def _run(
     try:
         proc = subprocess.Popen(
             command,
-            cwd=str(cwd),
+            cwd=str(_plain(cwd)),
             env=env,
             stdout=log_file,
             stderr=subprocess.STDOUT,
