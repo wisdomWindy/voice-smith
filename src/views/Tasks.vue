@@ -29,14 +29,21 @@ async function cancelTraining(item: Training) {
   await load()
 }
 
-async function retryTraining(item: Training, force = false) {
+async function retryTraining(item: Training) {
   if (!engine.client) return
-  await engine.client.createTraining({
-    dataset_list: item.dataset_list,
-    exp_name: item.exp_name,
-    force,
-  })
-  await load()
+  error.value = ''
+  const needsForce = /at least 60s|dataset QC|too short|数据.*60 秒/i.test(item.detail || '')
+  if (needsForce && !window.confirm('上次失败与数据时长/QC 有关，重试会跳过这些检查。继续？')) return
+  try {
+    await engine.client.createTraining({
+      dataset_list: item.dataset_list,
+      exp_name: item.exp_name,
+      force: needsForce,
+    })
+    await load()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
 }
 
 async function resumeTraining(item: Training) {
@@ -156,7 +163,6 @@ onUnmounted(() => {
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTraining(item)">取消</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status) && item.output_dir" class="button ghost small" @click="resumeTraining(item)">继续</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="retryTraining(item)">重试</button>
-                <button v-if="item.status === 'failed'" class="button ghost small" @click="retryTraining(item, true)">强制重试</button>
               </td>
             </tr>
             <tr v-if="!trainings.length"><td colspan="6" class="muted">还没有预处理/训练任务。</td></tr>
