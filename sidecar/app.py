@@ -463,6 +463,7 @@ def run_real_job(job_id: str, text: str, voice: dict[str, Any], params: dict[str
         "seed": params.get("seed", -1),
         "s1_model": voice.get("s1_model"),
         "s2_model": voice.get("s2_model"),
+        "model_version": voice.get("model_version") or "v5turbo",
     }
     try:
         response = get_real_engine().synthesize(request)

@@ -111,6 +111,7 @@ def main() -> int:
     base_s2 = str(Path(tts.configs.vits_weights_path).resolve())
     current_s1 = base_s1
     current_s2 = base_s2
+    current_version = None
 
     print(json.dumps({"event": "ready", "device": str(tts.configs.device), "version": str(tts.configs.version),
                       "engine": str(engine), "weights": str(_weights())}), flush=True)
@@ -131,9 +132,11 @@ def main() -> int:
                 if requested_s1 != current_s1:
                     tts.init_t2s_weights(requested_s1)
                     current_s1 = requested_s1
-                if requested_s2 != current_s2:
-                    tts.init_vits_weights(requested_s2)
+                requested_version = req.get("model_version")
+                if requested_s2 != current_s2 or requested_version != current_version:
+                    tts.init_vits_weights(requested_s2, requested_version)
                     current_s2 = requested_s2
+                    current_version = requested_version
             run_req = {
                 "text": req["text"],
                 "text_lang": req.get("text_lang", "zh"),

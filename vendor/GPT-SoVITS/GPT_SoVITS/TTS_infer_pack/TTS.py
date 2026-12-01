@@ -576,9 +576,14 @@ class TTS:
         if self.configs.is_half and str(self.configs.device) != "cpu":
             self.bert_model = self.bert_model.half()
 
-    def init_vits_weights(self, weights_path: str):
+    def init_vits_weights(self, weights_path: str, force_version: str | None = None):
         self.configs.vits_weights_path = weights_path
         version, model_version, if_lora_v3 = get_sovits_version_from_path_fast(weights_path)
+        # Fine-tuned V5 weights have no version marker in their file name and
+        # can be misdetected as v3 by size, which then tries to load BigVGAN.
+        # The sidecar knows the voice version, so trust it when provided.
+        if force_version in {"v3", "v4", "v5dev", "v5turbo", "v2Pro", "v2ProPlus"}:
+            version = model_version = force_version
         if "Pro" in model_version:
             self.init_sv_model()
         path_sovits = self.configs.default_configs[model_version]["vits_weights_path"]
