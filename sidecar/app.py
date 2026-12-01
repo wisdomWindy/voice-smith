@@ -12,6 +12,7 @@ import io
 import json
 import math
 import os
+import queue
 import shutil
 import signal
 import sqlite3
@@ -57,6 +58,9 @@ LOCK = threading.Lock()
 STOP_EVENT = threading.Event()
 REAL_ENGINE: Optional[RealEngine] = None
 REAL_ENGINE_LOCK = threading.Lock()
+SYNTH_QUEUE: "queue.Queue[str]" = queue.Queue()
+SYNTH_WORKER: Optional[threading.Thread] = None
+SYNTH_WORKER_LOCK = threading.Lock()
 
 app = FastAPI(title="VoiceSmith Engine", version=APP_VERSION)
 app.add_middleware(
@@ -585,6 +589,59 @@ def run_mock_job(job_id: str, text: str) -> None:
         audio_path=str(path),
         finished_at=now_iso(),
     )
+
+
+def _synthesis_worker() -> None:
+    while not STOP_EVENT.is_set():
+        try:
+            job_id = SYNTH_QUEUE.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        if job_id is None:
+            return
+        job = get_job(job_id)
+        if not job or job["status"] != "queued":
+            continue
+        try:
+            params = json.loads(job.get("params_json") or "{}")
+        except json.JSONDecodeError:
+            params = {}
+        voice = get_voice(job["voice_id"])
+        if not voice:
+            update_job(job_id, status="failed", error="voice not found", finished_at=now_iso())
+            continue
+        try:
+            if real_ready() and voice.get("ref_audio_path"):
+                run_real_job(job_id, job["text"], voice, params)
+            else:
+                run_mock_job(job_id, job["text"])
+        except Exception as exc:  # noqa: BLE001
+            update_job(job_id, status="failed", error=str(exc)[-2000:], finished_at=now_iso())
+
+
+def _ensure_synthesis_worker() -> None:
+    global SYNTH_WORKER
+    with SYNTH_WORKER_LOCK:
+        if SYNTH_WORKER is not None and SYNTH_WORKER.is_alive():
+            return
+        # A restart kills the in-flight engine call; queued jobs are re-queued.
+        with LOCK, closing(connect()) as conn:
+            conn.execute(
+                "UPDATE jobs SET status='failed', error='engine restarted', finished_at=? "
+                "WHERE status='running'",
+                (now_iso(),),
+            )
+            rows = conn.execute("SELECT id FROM jobs WHERE status='queued' ORDER BY created_at").fetchall()
+            conn.commit()
+        for row in rows:
+            SYNTH_QUEUE.put(row["id"])
+        SYNTH_WORKER = threading.Thread(target=_synthesis_worker, name="synthesis-queue", daemon=True)
+        SYNTH_WORKER.start()
+
+
+def enqueue_synthesis(job_id: str) -> None:
+    _ensure_synthesis_worker()
+    SYNTH_QUEUE.put(job_id)
 
 
 class PreviewRequest(BaseModel):
@@ -1365,11 +1422,8 @@ def create_synthesis(req: SynthesisRequest) -> dict[str, Any]:
     if real_ready() and not voice.get("ref_audio_path"):
         raise HTTPException(status_code=400, detail="voice has no reference audio")
     job = create_job(req.text, req.voice_id, req.params, req.request_id)
-    if job["status"] in {"queued", "running"}:
-        if real_ready() and voice.get("ref_audio_path"):
-            threading.Thread(target=run_real_job, args=(job["id"], req.text, voice, req.params), daemon=True).start()
-        else:
-            threading.Thread(target=run_mock_job, args=(job["id"], req.text), daemon=True).start()
+    if job["status"] == "queued":
+        enqueue_synthesis(job["id"])
     return {"job_id": job["id"], "status": job["status"]}
 
 
@@ -1401,7 +1455,9 @@ def create_batch(req: BatchSynthesisRequest) -> dict[str, Any]:
     for index, text in enumerate(texts):
         request_id = f"{req.request_id}:{index}" if req.request_id else None
         jobs.append(create_job(text, req.voice_id, req.params, request_id, batch_id))
-    threading.Thread(target=run_batch_jobs, args=(batch_id, jobs, voice, req.params), daemon=True).start()
+    for job in jobs:
+        if job["status"] == "queued":
+            enqueue_synthesis(job["id"])
     return {"batch_id": batch_id, "jobs": jobs}
 
 
@@ -1565,6 +1621,7 @@ async def events(
 @app.post("/shutdown")
 def shutdown() -> dict[str, Any]:
     STOP_EVENT.set()
+    SYNTH_QUEUE.put(None)  # type: ignore[arg-type]
     training_runner.cancel_all()
     task_queue.shutdown()
     engine = REAL_ENGINE
@@ -1597,6 +1654,7 @@ def main() -> None:
     uvr5_engine.configure(DATA_DIR, engine_root)
     asset_install.configure(DATA_DIR, engine_root)
     task_queue.configure(DB_PATH, {"preprocess": preprocess_task})
+    _ensure_synthesis_worker()
 
     print(f"VoiceSmith engine ready on http://127.0.0.1:{args.port}", flush=True)
     print(f"engine source: {engine_root}", flush=True)
