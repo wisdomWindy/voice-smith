@@ -14,7 +14,6 @@ const volume = ref(80)
 const previewUrl = ref('')
 const audio = ref<HTMLAudioElement | null>(null)
 const job = ref<Job | null>(null)
-const queueJobs = ref<Job[]>([])
 const busy = ref(false)
 const previewing = ref(false)
 const error = ref('')
@@ -22,7 +21,6 @@ const mode = ref<'single' | 'batch'>('single')
 const batch = ref<Batch | null>(null)
 const batchBusy = ref(false)
 let pollToken = 0
-let queueTimer: number | undefined
 
 const charCount = computed(() => text.value.length)
 const estimate = computed(() => Math.max(1, Math.round(text.value.length / 4.5)))
@@ -119,22 +117,12 @@ async function preview() {
   }
 }
 
-async function refreshQueue() {
-  if (!engine.client) return
-  try {
-    queueJobs.value = (await engine.client.jobs()).slice(0, 6)
-  } catch {
-    // Engine restarting; the next poll retries.
-  }
-}
-
 async function pollJob(jobId: string, token: number) {
   while (token === pollToken) {
     try {
       const current = await engine.client!.getJob(jobId)
       if (token !== pollToken) return
       job.value = current
-      void refreshQueue()
       if (['succeeded', 'failed', 'cancelled'].includes(current.status)) {
         if (current.status === 'failed') error.value = current.error || '合成失败'
         return
@@ -162,7 +150,6 @@ async function submit() {
     )
     job.value = await engine.client.getJob(created.job_id)
     void pollJob(created.job_id, token)
-    await refreshQueue()
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -227,14 +214,8 @@ function switchMode(next: 'single' | 'batch') {
 
 onBeforeUnmount(() => {
   pollToken += 1
-  if (queueTimer) window.clearInterval(queueTimer)
   revoke(previewUrl.value)
 })
-
-queueTimer = window.setInterval(() => {
-  if (engine.ready) void refreshQueue()
-}, 3000)
-void refreshQueue()
 </script>
 
 <template>
@@ -338,18 +319,6 @@ void refreshQueue()
           <p v-if="job.status === 'succeeded'" class="muted small">
             音频已保存，到 <RouterLink to="/tasks">任务</RouterLink> 页点「打开文件夹」查看。
           </p>
-        </div>
-
-        <div v-if="mode === 'single' && queueJobs.length" class="job-block">
-          <div class="row space-between">
-            <strong>任务队列</strong>
-            <span class="muted small">按顺序后台执行</span>
-          </div>
-          <div v-for="item in queueJobs" :key="item.id" class="row space-between">
-            <span class="ellipsis" style="max-width: 58%">{{ item.text }}</span>
-            <span class="tag" :class="item.status">{{ item.status }}</span>
-            <span class="muted small">{{ item.progress }}%</span>
-          </div>
         </div>
 
         <div v-if="mode === 'batch' && batch" class="job-block">
