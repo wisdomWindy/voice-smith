@@ -140,7 +140,7 @@ onUnmounted(() => {
               <td class="ellipsis">{{ taskLabel(item) }}</td>
               <td><span class="tag" :class="taskStatusTone(item.status)">{{ taskStatusLabel(item.status) }}</span></td>
               <td>{{ taskPercent(item.progress) }}%</td>
-              <td class="ellipsis">{{ taskDetail(item) }}</td>
+              <td class="cell-wrap">{{ taskDetail(item) }}</td>
               <td><button v-if="isActive(item.status)" class="button ghost small" @click="cancelTask(item)">取消</button></td>
             </tr>
             <tr v-if="!tasks.length"><td colspan="5" class="muted">还没有后台任务。</td></tr>
@@ -158,7 +158,7 @@ onUnmounted(() => {
             <tr v-for="item in trainings" :key="item.id">
               <td>{{ item.exp_name }}</td><td>{{ item.status }}</td><td>{{ item.stage }}</td>
               <td>{{ percent(item.progress) }}%</td>
-              <td class="ellipsis">{{ item.detail || '—' }}</td>
+              <td class="cell-wrap">{{ item.detail || '—' }}</td>
               <td class="row gap">
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTraining(item)">取消</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status) && item.output_dir" class="button ghost small" @click="resumeTraining(item)">继续</button>
@@ -178,7 +178,7 @@ onUnmounted(() => {
           <thead><tr><th>文本</th><th>状态</th><th>进度</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="item in jobs" :key="item.id">
-              <td class="ellipsis">{{ item.text }}</td>
+              <td class="cell-wrap">{{ item.text }}</td>
               <td>{{ item.status }}</td>
               <td>{{ percent(item.progress) }}%</td>
               <td class="row gap">
