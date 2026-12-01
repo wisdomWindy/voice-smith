@@ -27,6 +27,7 @@ async function run() {
     const task = await engine.client.createTask('preprocess', `预处理 · ${selected.value.name}`, {
       dataset_id: selected.value.id,
       dataset_name: selected.value.name,
+      project_path: selectedProject.value?.path || '',
       audio_paths: [...selected.value.rawAudios],
       language: 'zh',
       speaker: 'speaker',

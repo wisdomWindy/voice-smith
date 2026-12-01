@@ -134,6 +134,7 @@ export type TrainingInput = {
   batch_size?: number
   num_workers?: number
   force?: boolean
+  project_path?: string
 }
 
 export type Batch = {
@@ -508,10 +509,11 @@ export class EngineClient {
     voiceId: string,
     params: Record<string, unknown>,
     requestId?: string,
+    projectPath?: string,
   ): Promise<{ job_id: string; status: string }> {
     const response = await this.request('/api/v1/syntheses', {
       method: 'POST',
-      body: JSON.stringify({ text, voice_id: voiceId, params, request_id: requestId }),
+      body: JSON.stringify({ text, voice_id: voiceId, params, request_id: requestId, project_path: projectPath || '' }),
     })
     return await response.json()
   }
@@ -540,10 +542,11 @@ export class EngineClient {
     voiceId: string,
     params: Record<string, unknown>,
     requestId?: string,
+    projectPath?: string,
   ): Promise<{ batch_id: string; jobs: Job[] }> {
     const response = await this.request('/api/v1/syntheses/batch', {
       method: 'POST',
-      body: JSON.stringify({ texts, voice_id: voiceId, params, request_id: requestId }),
+      body: JSON.stringify({ texts, voice_id: voiceId, params, request_id: requestId, project_path: projectPath || '' }),
     })
     return (await response.json()) as { batch_id: string; jobs: Job[] }
   }

@@ -68,12 +68,17 @@ def transcribe(path: Path, language: str = "zh") -> str:
     return str(result[0].get("text", "")).strip()
 
 
-def transcribe_folder(folder: Path, language: str = "zh", speaker: str = "speaker") -> dict[str, Any]:
+def transcribe_folder(
+    folder: Path,
+    language: str = "zh",
+    speaker: str = "speaker",
+    out_dir: Path | None = None,
+) -> dict[str, Any]:
     assert _MODEL_ROOT is not None
     files = sorted(path for path in folder.iterdir() if path.suffix.lower() in {".wav", ".flac", ".mp3"})
     if not files:
         raise ValueError("no audio files found")
-    out_dir = _MODEL_ROOT.parent.parent / "datasets"
+    out_dir = out_dir or _MODEL_ROOT.parent.parent / "datasets"
     out_dir.mkdir(parents=True, exist_ok=True)
     list_path = out_dir / f"asr_{folder.name}.list"
     lines: list[str] = []

@@ -77,6 +77,64 @@ app.add_middleware(
 )
 
 
+def project_root(project_path: Optional[str]) -> Optional[Path]:
+    """Validate a project folder under <install>/projects and return it."""
+    if not project_path:
+        return None
+    root = (DATA_DIR.parent / "projects").resolve()
+    target = Path(project_path).expanduser().resolve()
+    if target == root or root not in target.parents:
+        return None
+    if not target.is_dir():
+        return None
+    return target
+
+
+def models_root() -> Path:
+    root = DATA_DIR.parent / "models"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def safe_name(raw: str, fallback: str = "dataset") -> str:
+    text = "".join(ch for ch in str(raw).strip() if ch not in '<>:"/\\|?*' and not ch.iscontrol())
+    text = text.strip().strip(".")[:60]
+    return text or fallback
+
+
+def migrate_model_store() -> None:
+    """Move legacy training experiments from data/training into <install>/models."""
+    source = DATA_DIR / "training" / "experiments"
+    dest = models_root()
+    if source.is_dir():
+        for child in list(source.iterdir()):
+            target = dest / child.name
+            if target.exists():
+                continue
+            try:
+                shutil.move(str(child), str(target))
+            except Exception:  # noqa: BLE001
+                continue
+    prefix = str(source)
+    new_prefix = str(dest)
+    with LOCK, closing(connect()) as conn:
+        for table, fields in (
+            ("trainings", ("output_dir", "s1_model", "s2_model")),
+            ("voices", ("s1_model", "s2_model")),
+        ):
+            rows = conn.execute(f"SELECT id,{','.join(fields)} FROM {table}").fetchall()
+            for row in rows:
+                updates = {}
+                for field in fields:
+                    value = row[field]
+                    if value and str(value).startswith(prefix):
+                        updates[field] = str(value).replace(prefix, new_prefix, 1)
+                if updates:
+                    sets = ", ".join(f"{key} = ?" for key in updates)
+                    conn.execute(f"UPDATE {table} SET {sets} WHERE id = ?", (*updates.values(), row["id"]))
+        conn.commit()
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -451,7 +509,9 @@ def run_real_job(job_id: str, text: str, voice: dict[str, Any], params: dict[str
     if not ref or not Path(ref).exists() or not ref_text:
         update_job(job_id, status="failed", error="voice has no reference audio", finished_at=now_iso())
         return
-    out = OUTPUT_DIR / f"{job_id}.wav"
+    project = project_root(str(params.get("project_path") or ""))
+    out = (project / "outputs" / f"{job_id}.wav") if project is not None else (OUTPUT_DIR / f"{job_id}.wav")
+    out.parent.mkdir(parents=True, exist_ok=True)
     log_path = DATA_DIR / "logs" / "engine.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     update_job(job_id, status="running", progress=10)
@@ -655,6 +715,7 @@ class SynthesisRequest(BaseModel):
     voice_id: str = "demo_edge"
     params: dict[str, Any] = Field(default_factory=dict)
     request_id: Optional[str] = None
+    project_path: Optional[str] = None
 
 
 class BatchSynthesisRequest(BaseModel):
@@ -662,6 +723,7 @@ class BatchSynthesisRequest(BaseModel):
     voice_id: str = "demo_edge"
     params: dict[str, Any] = Field(default_factory=dict)
     request_id: Optional[str] = None
+    project_path: Optional[str] = None
 
 
 class EmotionRequest(BaseModel):
@@ -716,6 +778,7 @@ class TrainingRequest(BaseModel):
     num_workers: int = Field(default=2, ge=1, le=8)
     force: bool = False
     request_id: Optional[str] = None
+    project_path: Optional[str] = None
 
 
 class DoctorCheck(BaseModel):
@@ -961,7 +1024,11 @@ def update_training(training_id: str, **fields: Any) -> None:
 
 def create_training_record(req: TrainingRequest, spec: dict[str, Any]) -> dict[str, Any]:
     training_id = f"train_{uuid.uuid4().hex[:12]}"
-    log_path = DATA_DIR / "training" / "logs" / f"{training_id}.log"
+    project = project_root(req.project_path)
+    log_dir = (project / "logs") if project is not None else (DATA_DIR / "training" / "logs")
+    log_path = log_dir / f"{training_id}.log"
+    spec["log_path"] = str(log_path)
+    spec["project_path"] = req.project_path or ""
     with LOCK, closing(connect()) as conn:
         if req.request_id:
             row = conn.execute("SELECT * FROM trainings WHERE request_id = ?", (req.request_id,)).fetchone()
@@ -1077,8 +1144,17 @@ def _preprocess_audio(
     speaker: str,
     min_sec: float,
     report: Callable[..., None],
+    project_path: str = "",
+    dataset_name: str = "",
 ) -> dict[str, Any]:
-    combined = DATA_DIR / "datasets" / "slices" / f"slice_{uuid.uuid4().hex[:10]}"
+    project = project_root(project_path)
+    dataset_dir: Optional[Path] = None
+    if project is not None:
+        dataset_dir = project / "datasets" / safe_name(dataset_name or "dataset")
+        dataset_dir.mkdir(parents=True, exist_ok=True)
+        combined = dataset_dir / "slices" / f"slice_{uuid.uuid4().hex[:10]}"
+    else:
+        combined = DATA_DIR / "datasets" / "slices" / f"slice_{uuid.uuid4().hex[:10]}"
     combined.mkdir(parents=True, exist_ok=True)
     skipped: list[str] = []
     total = max(1, len(audio_paths))
@@ -1111,7 +1187,7 @@ def _preprocess_audio(
     if not any(combined.iterdir()):
         raise RuntimeError("no usable vocals: " + "; ".join(skipped[:5]))
     report(stage="ASR 转写", progress=0.8)
-    result = asr_engine.transcribe_folder(combined, language, speaker)
+    result = asr_engine.transcribe_folder(combined, language, speaker, out_dir=dataset_dir)
     report(stage="完成", progress=1.0)
     return {**result, "slices_dir": str(combined), "skipped": skipped}
 
@@ -1138,6 +1214,8 @@ def preprocess_task(task_id: str, payload: dict[str, Any], report: Callable[...,
         str(payload.get("speaker") or "speaker"),
         float(payload.get("min_sec") or 5.0),
         report,
+        str(payload.get("project_path") or ""),
+        str(payload.get("dataset_name") or ""),
     )
 
 
@@ -1189,6 +1267,7 @@ def training_create(req: TrainingRequest) -> dict[str, Any]:
         "batch_size": req.batch_size,
         "num_workers": req.num_workers,
         "force": req.force,
+        "project_path": req.project_path or "",
     }
     record = create_training_record(req, spec)
     if record["status"] == "queued":
@@ -1207,7 +1286,7 @@ def trainings() -> dict[str, Any]:
 
 @app.get("/api/v1/models", dependencies=[Depends(require_token)])
 def models() -> dict[str, Any]:
-    root = DATA_DIR / "training" / "experiments"
+    root = models_root()
     items: list[dict[str, Any]] = []
     if root.exists():
         for path in root.rglob("*"):
@@ -1226,7 +1305,7 @@ def models() -> dict[str, Any]:
             stat = path.stat()
             items.append(
                 {
-                    "id": path.relative_to(DATA_DIR).as_posix(),
+                    "id": path.relative_to(DATA_DIR.parent).as_posix(),
                     "name": path.name,
                     "experiment": path.relative_to(root).parts[0] if path.relative_to(root).parts else "",
                     "kind": kind,
@@ -1241,8 +1320,8 @@ def models() -> dict[str, Any]:
 
 @app.delete("/api/v1/models", dependencies=[Depends(require_token)])
 def model_delete(path: str = Query(..., min_length=1)) -> dict[str, Any]:
-    root = (DATA_DIR / "training" / "experiments").resolve()
-    target = (DATA_DIR / path).resolve()
+    root = models_root().resolve()
+    target = (DATA_DIR.parent / path).resolve()
     if not target.is_relative_to(root) or target.suffix.lower() not in {".ckpt", ".pth"}:
         raise HTTPException(status_code=400, detail="invalid model path")
     if not target.exists():
@@ -1378,7 +1457,7 @@ def training_delete(training_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="training not found")
     if record["status"] in {"queued", "running", "cancelling"}:
         raise HTTPException(status_code=409, detail="请先停止训练再删除")
-    exp_root = (DATA_DIR / "training" / "experiments").resolve()
+    exp_root = models_root().resolve()
     exp_dir_raw = str(record.get("output_dir") or "")
     if exp_dir_raw:
         target = Path(exp_dir_raw).expanduser().resolve()
@@ -1504,7 +1583,8 @@ def create_synthesis(req: SynthesisRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="voice not found")
     if real_ready() and not voice.get("ref_audio_path"):
         raise HTTPException(status_code=400, detail="voice has no reference audio")
-    job = create_job(req.text, req.voice_id, req.params, req.request_id)
+    params = {**req.params, "project_path": req.project_path or ""}
+    job = create_job(req.text, req.voice_id, params, req.request_id)
     if job["status"] == "queued":
         enqueue_synthesis(job["id"])
     return {"job_id": job["id"], "status": job["status"]}
@@ -1534,10 +1614,11 @@ def create_batch(req: BatchSynthesisRequest) -> dict[str, Any]:
     if any(len(text) > 10000 for text in texts):
         raise HTTPException(status_code=400, detail="one item exceeds 10,000 characters")
     batch_id = f"batch_{uuid.uuid4().hex[:12]}"
+    params = {**req.params, "project_path": req.project_path or ""}
     jobs = []
     for index, text in enumerate(texts):
         request_id = f"{req.request_id}:{index}" if req.request_id else None
-        jobs.append(create_job(text, req.voice_id, req.params, request_id, batch_id))
+        jobs.append(create_job(text, req.voice_id, params, request_id, batch_id))
     for job in jobs:
         if job["status"] == "queued":
             enqueue_synthesis(job["id"])
@@ -1736,6 +1817,7 @@ def main() -> None:
     asr_engine.configure(DATA_DIR, engine_root)
     uvr5_engine.configure(DATA_DIR, engine_root)
     asset_install.configure(DATA_DIR, engine_root)
+    migrate_model_store()
     task_queue.configure(DB_PATH, {"preprocess": preprocess_task})
     _ensure_synthesis_worker()
 

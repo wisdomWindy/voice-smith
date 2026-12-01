@@ -71,6 +71,7 @@ async function start() {
       batch_size: batchSize.value,
       num_workers: dataWorkers.value,
       force: force.value,
+      project_path: selectedProject.value?.path || '',
     })
     await load()
   } catch (err) {

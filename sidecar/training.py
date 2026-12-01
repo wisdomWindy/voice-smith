@@ -28,6 +28,7 @@ CREATE_NO_WINDOW = 0x0800_0000 if os.name == "nt" else 0
 CREATE_NEW_PROCESS_GROUP = 0x0000_0200 if os.name == "nt" else 0
 
 ROOT: Optional[Path] = None
+MODELS_ROOT: Optional[Path] = None
 ENGINE: Optional[Path] = None
 _WEIGHTS: Optional[Path] = None
 _LOCK = threading.Lock()
@@ -54,14 +55,16 @@ def _plain(path: Path | str) -> Path:
     return Path(text)
 
 def configure(data_dir: Path, engine_root: Path) -> None:
-    global ROOT, ENGINE, _WEIGHTS
+    global ROOT, MODELS_ROOT, ENGINE, _WEIGHTS
     data_dir = _plain(data_dir)
     ROOT = data_dir / "training"
+    MODELS_ROOT = data_dir.parent / "models"
     os.environ[engine_paths.DATA_ENV] = str(data_dir)
     report = engine_paths.ensure_mounts(_plain(engine_root))
     ENGINE = _plain(report.get("engine_root") or engine_root)
     _WEIGHTS = _plain(engine_paths.weights_root())
     ROOT.mkdir(parents=True, exist_ok=True)
+    MODELS_ROOT.mkdir(parents=True, exist_ok=True)
 
 
 def _weights() -> Path:
@@ -323,7 +326,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         _RUNNING.add(job_id)
     engine_paths.ensure_mounts(ENGINE)
     resume = bool(spec.get("resume"))
-    log_path = ROOT / "logs" / f"{job_id}.log"
+    log_path = Path(str(spec.get("log_path") or (ROOT / "logs" / f"{job_id}.log")))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     if resume and log_path.exists():
         _append(log_path, "\n=== resume training ===\n")
@@ -331,7 +334,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         log_path.write_text("", encoding="utf-8")
     exp_name = re.sub(r"[^0-9A-Za-z_\-\u4e00-\u9fff]+", "_", str(spec.get("exp_name") or "voice"))[:40] or "voice"
     override = str(spec.get("exp_dir") or "").strip()
-    exp_dir = Path(override) if override else ROOT / "experiments" / f"{exp_name}_{job_id[-6:]}"
+    exp_dir = Path(override) if override else (MODELS_ROOT or ROOT) / f"{exp_name}_{job_id[-6:]}"
     exp_dir.mkdir(parents=True, exist_ok=True)
     # Persist the experiment directory immediately: a pause/failure still needs
     # it to find the checkpoints when the user continues training.

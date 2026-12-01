@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
+import { selectedProject } from '../lib/projects'
 import type { Batch, Emotion, Job, Voice } from '../lib/engine'
 
 const engine = useEngineStore()
@@ -147,6 +148,7 @@ async function submit() {
       voiceId.value,
       { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined },
       crypto.randomUUID(),
+      selectedProject.value?.path || '',
     )
     job.value = await engine.client.getJob(created.job_id)
     void pollJob(created.job_id, token)
@@ -180,6 +182,7 @@ async function submitBatch() {
       voiceId.value,
       { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined },
       crypto.randomUUID(),
+      selectedProject.value?.path || '',
     )
     while (token === pollToken) {
       const snapshot = await engine.client.getBatch(created.batch_id)
