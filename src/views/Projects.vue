@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ProjectCreateDialog from '../components/ProjectCreateDialog.vue'
 import { isTauri } from '../lib/engine'
+import { useSelection } from '../lib/selection'
 import {
   addProject,
   projects,
@@ -17,6 +18,25 @@ const showCreate = ref(false)
 const createError = ref('')
 const pendingDelete = ref<{ id: string; name: string; path: string } | null>(null)
 const deleting = ref(false)
+const sel = useSelection()
+
+async function batchRemove() {
+  if (!isTauri() || !sel.checked.value.length) return
+  const ids = [...sel.checked.value]
+  if (!window.confirm(`删除选中的 ${ids.length} 个项目？项目文件夹及其中所有数据将被永久删除。`)) return
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    for (const id of ids) {
+      const project = projects.value.find((item) => item.id === id)
+      if (!project) continue
+      await invoke('delete_project', { path: project.path })
+      removeProject(id)
+    }
+    sel.clear()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
 
 function openCreate() {
   createError.value = ''
@@ -86,9 +106,14 @@ async function confirmRemove() {
           <p class="muted small">每个项目使用一个独立文件夹保存数据集、训练和推理产物。</p>
           <p class="muted small">项目固定创建在安装目录的 <code>projects</code> 文件夹中，不能更改位置。</p>
         </div>
-        <button class="button primary" @click="openCreate">
-          {{ busy ? '创建中…' : '创建项目' }}
-        </button>
+        <div class="row gap">
+          <button v-if="sel.checked.value.length" class="button danger small" @click="batchRemove">
+            批量删除（{{ sel.checked.value.length }}）
+          </button>
+          <button class="button primary" @click="openCreate">
+            {{ busy ? '创建中…' : '创建项目' }}
+          </button>
+        </div>
       </div>
       <div v-if="error" class="inline-error">{{ error }}</div>
       <p class="muted small">点击项目卡片选中项目，后续数据集、预处理、训练和推理都在选中项目中进行。</p>
@@ -102,6 +127,7 @@ async function confirmRemove() {
         :style="project.id === selectedProjectId ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)' : ''"
         @click="selectProject(project.id)"
       >
+        <input type="checkbox" :checked="sel.has(project.id)" @click.stop @change="sel.toggle(project.id)" />
         <div class="voice-avatar">{{ project.name.slice(0, 1) }}</div>
         <div style="min-width:0;flex:1">
           <strong>{{ project.name }}</strong>

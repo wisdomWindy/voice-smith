@@ -2,9 +2,11 @@
 import { ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import { isTauri, type Emotion, type Voice } from '../lib/engine'
+import { useSelection } from '../lib/selection'
 
 const engine = useEngineStore()
 const voices = ref<Voice[]>([])
+const sel = useSelection()
 const error = ref('')
 const message = ref('')
 const emotionVoiceId = ref('')
@@ -91,6 +93,21 @@ async function remove(voice: Voice) {
   }
 }
 
+async function batchRemove() {
+  if (!engine.client) return
+  const ids = sel.checked.value.filter((id) => id !== 'demo_edge')
+  if (!ids.length) return
+  if (!window.confirm(`删除选中的 ${ids.length} 个音色？参考音频也会删除。`)) return
+  error.value = ''
+  try {
+    for (const id of ids) await engine.client.deleteVoice(id)
+    sel.clear()
+    await load()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
 watch(
   () => engine.status,
   (status) => {
@@ -108,13 +125,19 @@ watch(
           <h2>音色列表</h2>
           <p class="muted small">训练完成的音色会显示在这里；不再提供快速音色创建。</p>
         </div>
-        <span class="tag">{{ voices.length }} 个</span>
+        <div class="row gap">
+          <button v-if="sel.checked.value.length" class="button danger small" @click="batchRemove">
+            批量删除（{{ sel.checked.value.length }}）
+          </button>
+          <span class="tag">{{ voices.length }} 个</span>
+        </div>
       </div>
       <div v-if="error" class="inline-error">{{ error }}</div>
       <div v-if="message" class="banner success">{{ message }}</div>
 
       <div class="voice-grid">
         <div v-for="voice in voices" :key="voice.id" class="voice-card">
+          <input v-if="voice.id !== 'demo_edge'" type="checkbox" :checked="sel.has(voice.id)" @change="sel.toggle(voice.id)" />
           <div class="voice-avatar">{{ voice.name.slice(0, 1) }}</div>
           <div style="min-width:0">
             <strong>{{ voice.name }}</strong>
