@@ -119,6 +119,7 @@ export type Training = {
   stage: string
   progress: number
   detail: string
+  phase?: string
   log_url: string
   output_dir?: string | null
   s1_model?: string | null
@@ -421,8 +422,9 @@ export class EngineClient {
     return (await response.json()) as Training
   }
 
-  async resumeTraining(id: string): Promise<Training> {
-    const response = await this.request(`/api/v1/trainings/${id}/resume`, { method: 'POST' })
+  async resumeTraining(id: string, stage = ''): Promise<Training> {
+    const query = stage ? `?stage=${encodeURIComponent(stage)}` : ''
+    const response = await this.request(`/api/v1/trainings/${id}/resume${query}`, { method: 'POST' })
     return (await response.json()) as Training
   }
 

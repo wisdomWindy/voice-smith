@@ -12,8 +12,6 @@ const starting = ref(false)
 const cancelling = ref(false)
 const selectedDatasetId = ref('')
 const expName = ref('my_voice')
-const s1Epochs = ref(10)
-const s2Epochs = ref(8)
 const batchSize = ref(2)
 const dataWorkers = ref(2)
 const force = ref(false)
@@ -66,8 +64,6 @@ async function start() {
     await engine.client.createTraining({
       dataset_list: selectedDataset.value.listPath,
       exp_name: expName.value.trim() || 'my_voice',
-      s1_epochs: s1Epochs.value,
-      s2_epochs: s2Epochs.value,
       batch_size: batchSize.value,
       num_workers: dataWorkers.value,
       force: force.value,
@@ -96,19 +92,23 @@ async function stop() {
   }
 }
 
-async function resume() {
+async function resume(stage = '') {
   const target = resumableTraining.value
   if (!engine.client || !target || starting.value) return
   starting.value = true
   error.value = ''
   try {
-    await engine.client.resumeTraining(target.id)
+    await engine.client.resumeTraining(target.id, stage)
     await load()
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
     starting.value = false
   }
+}
+
+async function enterS2() {
+  await resume('s2')
 }
 
 async function primaryAction() {
@@ -163,16 +163,6 @@ onUnmounted(() => {
           <small class="field-hint">模型与实验目录的名称，用于在「模型库」里区分。</small>
         </label>
         <label class="field">
-          <span>S1 epochs</span>
-          <input v-model.number="s1Epochs" class="input" type="number" min="1" max="50" />
-          <small class="field-hint">GPT 阶段训练轮数（默认 10）。1 轮 = 遍历一遍数据集；越大越拟合，但更慢、更易过拟合。</small>
-        </label>
-        <label class="field">
-          <span>S2 epochs</span>
-          <input v-model.number="s2Epochs" class="input" type="number" min="1" max="50" />
-          <small class="field-hint">SoVITS 阶段训练轮数（默认 8）。决定音色细节，常用 8–15；耗时比 S1 更长。</small>
-        </label>
-        <label class="field">
           <span>batch</span>
           <input v-model.number="batchSize" class="input" type="number" min="1" max="8" />
           <small class="field-hint">每步送入的切片数。显存 6GB 建议 1–2，12GB 可 2–4；显存不足会自动减半重试。</small>
@@ -188,8 +178,19 @@ onUnmounted(() => {
           <small class="field-hint">跳过“数据总时长 ≥ 60 秒”的检查，仅建议用于流程测试。</small>
         </label>
       </div>
+      <p class="muted small">
+        训练不会按固定轮数自动停止：点「停止训练」结束当前阶段。S1 满意后停止，再点「进入 S2」开始音色细节训练；S2 同样由你决定何时停止。
+      </p>
       <div class="row gap" style="margin-top:14px">
         <button class="button primary" :disabled="primaryDisabled" @click="primaryAction">{{ primaryLabel }}</button>
+        <button
+          v-if="resumableTraining && resumableTraining.phase === 's1'"
+          class="button ghost"
+          :disabled="starting || cancelling"
+          @click="enterS2"
+        >
+          进入 S2
+        </button>
         <button v-if="resumableTraining" class="button ghost" :disabled="starting || cancelling" @click="start">重新开始</button>
       </div>
       <div v-if="activeTraining" class="job-block">
@@ -202,7 +203,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else-if="resumableTraining" class="notice">
-        上次训练已停止。点「继续训练」会加载最近一次检查点，保留之前的训练权重并接着训练，不是从头开始；若上次尚未保存检查点，可点「重新开始」。
+        上次停在 {{ resumableTraining.phase === 's2' ? 'S2' : 'S1' }} 阶段。点「继续训练」从最近检查点接着跑；如果 S1 已满意，点「进入 S2」开始音色细节训练。
       </div>
     </div>
 

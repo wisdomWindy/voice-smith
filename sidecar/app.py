@@ -202,6 +202,7 @@ def init_db() -> None:
               dataset_list TEXT NOT NULL,
               status TEXT NOT NULL,
               stage TEXT NOT NULL DEFAULT 'queued',
+              phase TEXT NOT NULL DEFAULT '',
               progress INTEGER NOT NULL DEFAULT 0,
               detail TEXT NOT NULL DEFAULT '',
               log_path TEXT,
@@ -254,6 +255,8 @@ def init_db() -> None:
         if "batch_id" not in existing_jobs:
             conn.execute("ALTER TABLE jobs ADD COLUMN batch_id TEXT")
         existing_trainings = {row[1] for row in conn.execute("PRAGMA table_info(trainings)").fetchall()}
+        if "phase" not in existing_trainings:
+            conn.execute("ALTER TABLE trainings ADD COLUMN phase TEXT NOT NULL DEFAULT ''" )
         if "spec_json" not in existing_trainings:
             conn.execute("ALTER TABLE trainings ADD COLUMN spec_json TEXT NOT NULL DEFAULT '{}'")
         conn.execute(
@@ -799,8 +802,8 @@ class AssetInstallRequest(BaseModel):
 class TrainingRequest(BaseModel):
     dataset_list: str
     exp_name: str = Field(default="my_voice", min_length=1, max_length=40)
-    s1_epochs: int = Field(default=10, ge=1, le=50)
-    s2_epochs: int = Field(default=8, ge=1, le=50)
+    s1_epochs: int = Field(default=100000, ge=1, le=100000)
+    s2_epochs: int = Field(default=100000, ge=1, le=100000)
     batch_size: int = Field(default=2, ge=1, le=8)
     num_workers: int = Field(default=2, ge=1, le=8)
     force: bool = False
@@ -1029,6 +1032,7 @@ def list_trainings(limit: int = 30) -> list[dict[str, Any]]:
 TRAINING_FIELDS = {
     "status",
     "stage",
+    "phase",
     "progress",
     "detail",
     "log_path",
@@ -1408,7 +1412,7 @@ def training_cancel(training_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/v1/trainings/{training_id}/resume", status_code=202, dependencies=[Depends(require_token)])
-def training_resume(training_id: str) -> dict[str, Any]:
+def training_resume(training_id: str, stage: str = Query(default="")) -> dict[str, Any]:
     record = get_training(training_id)
     if not record:
         raise HTTPException(status_code=404, detail="training not found")
@@ -1435,13 +1439,17 @@ def training_resume(training_id: str) -> dict[str, Any]:
         spec = {}
     spec.setdefault("dataset_list", record["dataset_list"])
     spec.setdefault("exp_name", record["exp_name"])
-    spec.setdefault("s1_epochs", 5)
-    spec.setdefault("s2_epochs", 2)
+    spec.setdefault("s1_epochs", 100000)
+    spec.setdefault("s2_epochs", 100000)
     spec.setdefault("batch_size", 2)
     spec.setdefault("num_workers", 2)
     spec.setdefault("force", False)
     spec["exp_dir"] = exp_dir
     spec["resume"] = True
+    target_stage = stage if stage in {"s1", "s2"} else str(record.get("phase") or "s1")
+    if target_stage == "s2" and not any((Path(exp_dir) / "logs_s1").rglob("*.ckpt")):
+        raise HTTPException(status_code=409, detail="没有可复用的 S1 检查点，请先训练 S1")
+    spec["start_stage"] = target_stage
     update_training(training_id, status="queued", stage="queued", progress=0, detail="继续训练", finished_at=None)
     threading.Thread(
         target=training_runner.run_training,

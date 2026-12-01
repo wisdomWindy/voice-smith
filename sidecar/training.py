@@ -406,28 +406,35 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
 
         shutil.copy2(exp_dir / "2-name2text-0.txt", exp_dir / "2-name2text.txt")
 
-        s1_epochs = max(1, min(int(spec.get("s1_epochs", 5)), 50))
-        s2_epochs = max(1, min(int(spec.get("s2_epochs", 2)), 50))
+        s1_epochs = max(1, min(int(spec.get("s1_epochs", 100000)), 100000))
+        s2_epochs = max(1, min(int(spec.get("s2_epochs", 100000)), 100000))
         batch = max(1, min(int(spec.get("batch_size", 2)), 8))
         num_workers = max(1, min(int(spec.get("num_workers", 2)), 8))
+        skip_s1 = str(spec.get("start_stage") or "") == "s2"
 
-        on_update(job_id, stage="s1", progress=58, detail=f"S1 训练 · {s1_epochs} epochs")
-        s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
-        oom_retries = 0
-        while True:
-            try:
-                _run(job_id, "S1 train", _python_command(gpt / "s1_train.py", ENGINE) + ["-c", str(s1_config)], gpt, env, log_path)
-                break
-            except RuntimeError:
-                if batch <= 1 or oom_retries >= 3 or not _log_has_oom(log_path):
-                    raise
-                batch = max(1, batch // 2)
-                oom_retries += 1
-                _append(log_path, f"=== S1 OOM detected; retry {oom_retries} with batch={batch} ===")
-                on_update(job_id, stage="s1", progress=58, detail=f"S1 OOM 自愈 · batch={batch}")
-                s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
+        if skip_s1:
+            on_update(job_id, stage="s1", phase="s1", progress=58, detail="复用 S1 检查点")
+            if not any((exp_dir / "logs_s1").rglob("*.ckpt")):
+                raise RuntimeError("没有可复用的 S1 检查点，请先训练 S1")
+            _append(log_path, "=== skip S1, reuse existing checkpoint ===")
+        else:
+            on_update(job_id, stage="s1", phase="s1", progress=58, detail="S1 训练 · 手动停止")
+            s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
+            oom_retries = 0
+            while True:
+                try:
+                    _run(job_id, "S1 train", _python_command(gpt / "s1_train.py", ENGINE) + ["-c", str(s1_config)], gpt, env, log_path)
+                    break
+                except RuntimeError:
+                    if batch <= 1 or oom_retries >= 3 or not _log_has_oom(log_path):
+                        raise
+                    batch = max(1, batch // 2)
+                    oom_retries += 1
+                    _append(log_path, f"=== S1 OOM detected; retry {oom_retries} with batch={batch} ===")
+                    on_update(job_id, stage="s1", phase="s1", progress=58, detail=f"S1 OOM 自愈 · batch={batch}")
+                    s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
 
-        on_update(job_id, stage="s2", progress=76, detail=f"S2 训练 · {s2_epochs} epochs")
+        on_update(job_id, stage="s2", phase="s2", progress=76, detail="S2 训练 · 手动停止")
         s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
         try:
             _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path)
