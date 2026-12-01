@@ -1398,17 +1398,21 @@ def training_delete(training_id: str) -> dict[str, Any]:
 class DatasetFilesRequest(BaseModel):
     slices_dir: Optional[str] = None
     list_path: Optional[str] = None
+    dataset_dir: Optional[str] = None
 
 
 @app.post("/api/v1/datasets/delete-files", dependencies=[Depends(require_token)])
 def dataset_delete_files(req: DatasetFilesRequest) -> dict[str, Any]:
-    root = (DATA_DIR / "datasets").resolve()
+    roots = [
+        (DATA_DIR / "datasets").resolve(),
+        (DATA_DIR.parent / "projects").resolve(),
+    ]
     removed: list[str] = []
-    for raw in (req.slices_dir, req.list_path):
+    for raw in (req.slices_dir, req.list_path, req.dataset_dir):
         if not raw:
             continue
         target = Path(str(raw)).expanduser().resolve()
-        if target == root or root not in target.parents:
+        if not any(target == root or root in target.parents for root in roots):
             continue
         if target.is_dir():
             shutil.rmtree(target, ignore_errors=True)

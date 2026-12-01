@@ -428,10 +428,14 @@ export class EngineClient {
     await this.request(`/api/v1/trainings/${id}`, { method: 'DELETE' })
   }
 
-  async deleteDatasetFiles(slicesDir?: string, listPath?: string): Promise<void> {
+  async deleteDatasetFiles(slicesDir?: string, listPath?: string, datasetDir?: string): Promise<void> {
     await this.request('/api/v1/datasets/delete-files', {
       method: 'POST',
-      body: JSON.stringify({ slices_dir: slicesDir || null, list_path: listPath || null }),
+      body: JSON.stringify({
+        slices_dir: slicesDir || null,
+        list_path: listPath || null,
+        dataset_dir: datasetDir || null,
+      }),
     })
   }
 

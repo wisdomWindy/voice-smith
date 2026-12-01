@@ -9,6 +9,7 @@ export type DatasetRecord = {
   status: 'raw' | 'preprocessed'
   listPath?: string
   slicesDir?: string
+  sourceDir?: string
 }
 
 const KEY = 'voicesmith.datasets.v1'
@@ -28,6 +29,7 @@ function normalize(item: Partial<DatasetRecord> & { rawAudio?: string }): Datase
     status: item.status || 'raw',
     listPath: item.listPath,
     slicesDir: item.slicesDir,
+    sourceDir: item.sourceDir,
   }
 }
 
@@ -48,7 +50,7 @@ export function saveDatasets() {
   localStorage.setItem(KEY, JSON.stringify(datasets.value))
 }
 
-export function addDataset(name: string, rawAudios: string[], projectId: string): DatasetRecord {
+export function addDataset(name: string, rawAudios: string[], projectId: string, sourceDir?: string): DatasetRecord {
   const record: DatasetRecord = {
     id: `ds_${crypto.randomUUID()}`,
     projectId,
@@ -56,6 +58,7 @@ export function addDataset(name: string, rawAudios: string[], projectId: string)
     rawAudios,
     createdAt: new Date().toISOString(),
     status: 'raw',
+    sourceDir,
   }
   datasets.value = [record, ...datasets.value]
   saveDatasets()

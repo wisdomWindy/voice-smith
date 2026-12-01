@@ -1197,10 +1197,58 @@ fn open_folder(path: String) -> Result<(), String> {
     Ok(())
 }
 
+fn safe_component(raw: &str) -> String {
+    let mut clean = String::new();
+    for ch in raw.trim().trim_matches('.').chars() {
+        if ch.is_control() || r#"<>:"/\|?*"#.contains(ch) {
+            continue;
+        }
+        clean.push(ch);
+    }
+    clean.trim().chars().take(60).collect()
+}
+
+#[tauri::command]
+fn import_dataset_files(
+    project_path: String,
+    dataset_name: String,
+    files: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let projects_root = install_root().join("projects");
+    let root = projects_root.canonicalize().unwrap_or(projects_root);
+    let project = PathBuf::from(&project_path)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    if !project.starts_with(&root) {
+        return Err("项目路径不在 projects 目录中".into());
+    }
+    let name = safe_component(&dataset_name);
+    let name = if name.is_empty() {
+        "dataset".to_string()
+    } else {
+        name
+    };
+    let dir = project.join("datasets").join(name);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut copied = Vec::new();
+    for raw in files {
+        let src = PathBuf::from(&raw);
+        if !src.is_file() {
+            return Err(format!("音频文件不存在：{raw}"));
+        }
+        let file_name = src
+            .file_name()
+            .ok_or_else(|| format!("无效路径：{raw}"))?;
+        let dest = dir.join(file_name);
+        fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+        copied.push(dest.to_string_lossy().to_string());
+    }
+    Ok(copied)
+}
+
 #[tauri::command]
 fn create_project(name: Option<String>) -> Result<String, String> {
     let root = install_root().join("projects");
-    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let raw = name.unwrap_or_default();
     let mut clean = String::new();
     for ch in raw.trim().trim_matches('.').chars() {
@@ -1278,6 +1326,7 @@ pub fn run() {
             pick_audio_file,
             pick_audio_files,
             create_project,
+            import_dataset_files,
             delete_project,
             delete_output,
             open_folder,

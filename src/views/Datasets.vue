@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import { isTauri } from '../lib/engine'
-import { addDataset, datasets, deleteDataset } from '../lib/datasets'
-import { selectedProject } from '../lib/projects'
+import { addDataset, datasets, deleteDataset, updateDataset } from '../lib/datasets'
+import { projects, selectedProject } from '../lib/projects'
 import { useEngineStore } from '../stores/engine'
 
 const engine = useEngineStore()
@@ -38,7 +38,7 @@ function removePending(path: string) {
   rawAudios.value = rawAudios.value.filter((item) => item !== path)
 }
 
-function create() {
+async function create() {
   if (!selectedProject.value) {
     error.value = '请先在「项目」页面选择项目'
     return
@@ -48,9 +48,29 @@ function create() {
     return
   }
   error.value = ''
+  const project = selectedProject.value
   const label = name.value.trim() || stem(rawAudios.value[0])
-  addDataset(label, rawAudios.value, selectedProject.value.id)
-  message.value = `已创建 1 个数据集，包含 ${rawAudios.value.length} 个音频`
+  let files = [...rawAudios.value]
+  let sourceDir: string | undefined
+  if (isTauri()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      const copied = await invoke<string[]>('import_dataset_files', {
+        projectPath: project.path,
+        datasetName: label,
+        files: rawAudios.value,
+      })
+      if (copied.length) {
+        files = copied
+        sourceDir = copied[0].replace(/[\\/][^\\/]+$/, '')
+      }
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : String(err)
+      return
+    }
+  }
+  addDataset(label, files, project.id, sourceDir)
+  message.value = `已创建 1 个数据集，${files.length} 个音频已复制到项目 datasets 文件夹`
   name.value = ''
   rawAudios.value = []
 }
@@ -70,6 +90,31 @@ function askDelete(ids: string[]) {
   if (ids.length) deleteIds.value = ids
 }
 
+async function importExisting(dataset: (typeof datasets.value)[number]) {
+  if (!isTauri()) return
+  const project = projects.value.find((item) => item.id === dataset.projectId)
+  if (!project) {
+    error.value = '找不到数据集所属项目'
+    return
+  }
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const copied = await invoke<string[]>('import_dataset_files', {
+      projectPath: project.path,
+      datasetName: dataset.name,
+      files: dataset.rawAudios,
+    })
+    if (copied.length) {
+      updateDataset(dataset.id, {
+        rawAudios: copied,
+        sourceDir: copied[0].replace(/[\\/][^\\/]+$/, ''),
+      })
+    }
+    message.value = `已把「${dataset.name}」的音频复制到项目 datasets 文件夹`
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
+}
 async function confirmDelete() {
   if (!deleteIds.value) return
   const ids = [...deleteIds.value]
@@ -78,7 +123,7 @@ async function confirmDelete() {
     for (const id of ids) {
       const dataset = datasets.value.find((item) => item.id === id)
       if (dataset && engine.client) {
-        await engine.client.deleteDatasetFiles(dataset.slicesDir, dataset.listPath)
+        await engine.client.deleteDatasetFiles(dataset.slicesDir, dataset.listPath, dataset.sourceDir)
       }
       deleteDataset(id)
     }
@@ -147,7 +192,10 @@ async function confirmDelete() {
               <td>{{ item.name }}</td>
               <td>{{ item.status === 'raw' ? '待预处理' : '已预处理' }}</td>
               <td class="ellipsis">{{ item.rawAudios.length }} 个音频 · {{ item.rawAudios[0] }}</td>
-              <td><button class="button ghost small" @click="askDelete([item.id])">删除</button></td>
+              <td class="row gap">
+                <button v-if="!item.sourceDir" class="button ghost small" @click="importExisting(item)">复制到项目</button>
+                <button class="button ghost small" @click="askDelete([item.id])">删除</button>
+              </td>
             </tr>
             <tr v-if="!visibleDatasets.length"><td colspan="5" class="muted">还没有数据集。</td></tr>
           </tbody>
