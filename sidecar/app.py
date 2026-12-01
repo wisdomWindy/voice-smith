@@ -1083,14 +1083,20 @@ def _preprocess_audio(
     skipped: list[str] = []
     total = max(1, len(audio_paths))
     for index, raw in enumerate(audio_paths):
-        report(stage=f"人声分离 {index + 1}/{total}", progress=round(min(0.6, (index / total) * 0.6), 3))
+        report(stage=f"人声分离 {index + 1}/{total}", progress=round(0.05 + (index / total) * 0.5, 3))
         source = Path(raw).expanduser().resolve()
         if not source.exists():
             skipped.append(f"{source.name}: not found")
             continue
         try:
-            vocal = uvr5_engine.separate(source)
-            report(stage=f"切片 {index + 1}/{total}", progress=round(min(0.7, (index / total) * 0.6 + 0.1), 3))
+            def chunk_progress(fraction: float, i: int = index) -> None:
+                report(
+                    stage=f"人声分离 {i + 1}/{total}",
+                    progress=round(0.05 + ((i + max(0.0, min(1.0, fraction))) / total) * 0.5, 3),
+                )
+
+            vocal = uvr5_engine.separate(source, progress=chunk_progress)
+            report(stage=f"切片 {index + 1}/{total}", progress=round(0.55 + (index / total) * 0.05, 3))
             sliced = slice_engine.slice_audio(
                 Path(vocal["vocal_path"]),
                 combined.parent,

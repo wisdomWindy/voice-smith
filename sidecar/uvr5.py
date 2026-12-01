@@ -12,7 +12,7 @@ import sys
 import threading
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
 import engine_paths
 
@@ -139,7 +139,7 @@ def _concat(paths: list[Path], out_path: Path) -> Path:
     return out_path
 
 
-def separate(audio_path: Path) -> dict[str, Any]:
+def separate(audio_path: Path, progress: Optional[Callable[[float], None]] = None) -> dict[str, Any]:
     assert _ROOT is not None
     audio_path = _plain(audio_path.resolve())
     if not audio_path.exists():
@@ -154,6 +154,8 @@ def separate(audio_path: Path) -> dict[str, Any]:
         vocal_parts: list[Path] = []
         ins_parts: list[Path] = []
         for index, chunk in enumerate(chunks):
+            if progress:
+                progress(index / max(1, len(chunks)))
             chunk_vocal = work / f"chunk_{index:03d}" / "vocal"
             chunk_ins = work / f"chunk_{index:03d}" / "instrumental"
             chunk_vocal.mkdir(parents=True, exist_ok=True)
@@ -162,6 +164,8 @@ def separate(audio_path: Path) -> dict[str, Any]:
                 _load()._path_audio_(str(chunk), str(chunk_ins), str(chunk_vocal), "wav")
             vocal_parts.extend(sorted(chunk_vocal.glob("*")))
             ins_parts.extend(sorted(chunk_ins.glob("*")))
+            if progress:
+                progress((index + 1) / max(1, len(chunks)))
         if not vocal_parts:
             raise RuntimeError("UVR5 produced no vocal track")
         vocal_path = _concat(vocal_parts, work / "vocal_merged.wav")
@@ -174,6 +178,8 @@ def separate(audio_path: Path) -> dict[str, Any]:
         }
     with _LOCK:
         _load()._path_audio_(str(audio_path), str(ins_dir), str(vocal_dir), "wav")
+    if progress:
+        progress(1.0)
     vocals = sorted(vocal_dir.glob("*"))
     instrumentals = sorted(ins_dir.glob("*"))
     if not vocals:

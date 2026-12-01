@@ -126,7 +126,7 @@ async function deleteTraining(item: Training) {
 
 onMounted(() => {
   void load()
-  timer = window.setInterval(() => void load(), 3000)
+  timer = window.setInterval(() => void load(), 1000)
 })
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
@@ -168,7 +168,7 @@ onUnmounted(() => {
             <tr v-for="item in tasks" :key="item.id">
               <td class="ellipsis">{{ taskLabel(item) }}</td>
               <td><span class="tag" :class="taskStatusTone(item.status)">{{ taskStatusLabel(item.status) }}</span></td>
-              <td>{{ taskPercent(item.progress) }}%</td>
+              <td><div class="progress-cell"><div class="progress"><div class="progress-bar" :style="{ width: `${taskPercent(item.progress)}%` }"></div></div><span class="muted small">{{ taskPercent(item.progress) }}%</span></div></td>
               <td class="cell-wrap">{{ taskDetail(item) }}</td>
               <td class="row gap">
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTask(item)">取消</button>
@@ -189,7 +189,7 @@ onUnmounted(() => {
           <tbody>
             <tr v-for="item in trainings" :key="item.id">
               <td>{{ item.exp_name }}</td><td>{{ item.status }}</td><td>{{ item.stage }}</td>
-              <td>{{ percent(item.progress) }}%</td>
+              <td><div class="progress-cell"><div class="progress"><div class="progress-bar" :style="{ width: `${percent(item.progress)}%` }"></div></div><span class="muted small">{{ percent(item.progress) }}%</span></div></td>
               <td class="cell-wrap">{{ item.detail || '—' }}</td>
               <td class="row gap">
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTraining(item)">取消</button>
@@ -213,7 +213,7 @@ onUnmounted(() => {
             <tr v-for="item in jobs" :key="item.id">
               <td class="cell-wrap">{{ item.text }}</td>
               <td>{{ item.status }}</td>
-              <td>{{ percent(item.progress) }}%</td>
+              <td><div class="progress-cell"><div class="progress"><div class="progress-bar" :style="{ width: `${percent(item.progress)}%` }"></div></div><span class="muted small">{{ percent(item.progress) }}%</span></div></td>
               <td class="row gap">
                 <button v-if="isActive(item.status)" class="button ghost small" @click="cancelJob(item)">取消</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="retryJob(item)">重试</button>
@@ -228,3 +228,16 @@ onUnmounted(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.progress-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+.progress-cell .progress {
+  flex: 1;
+  min-width: 60px;
+}
+</style>
