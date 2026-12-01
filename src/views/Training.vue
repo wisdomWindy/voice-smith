@@ -12,8 +12,8 @@ const starting = ref(false)
 const cancelling = ref(false)
 const selectedDatasetId = ref('')
 const expName = ref('my_voice')
-const s1Epochs = ref(5)
-const s2Epochs = ref(2)
+const s1Epochs = ref(10)
+const s2Epochs = ref(8)
 const batchSize = ref(2)
 const dataWorkers = ref(2)
 const force = ref(false)
@@ -165,12 +165,12 @@ onUnmounted(() => {
         <label class="field">
           <span>S1 epochs</span>
           <input v-model.number="s1Epochs" class="input" type="number" min="1" max="50" />
-          <small class="field-hint">GPT 阶段训练轮数（默认 5）。1 轮 = 遍历一遍数据集；越大越拟合，但更慢、更易过拟合。</small>
+          <small class="field-hint">GPT 阶段训练轮数（默认 10）。1 轮 = 遍历一遍数据集；越大越拟合，但更慢、更易过拟合。</small>
         </label>
         <label class="field">
           <span>S2 epochs</span>
           <input v-model.number="s2Epochs" class="input" type="number" min="1" max="50" />
-          <small class="field-hint">SoVITS 阶段训练轮数（默认 2）。决定音色细节，常用 2–10；耗时比 S1 更长。</small>
+          <small class="field-hint">SoVITS 阶段训练轮数（默认 8）。决定音色细节，常用 8–15；耗时比 S1 更长。</small>
         </label>
         <label class="field">
           <span>batch</span>

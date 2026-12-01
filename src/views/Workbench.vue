@@ -27,7 +27,7 @@ const charCount = computed(() => text.value.length)
 const estimate = computed(() => Math.max(1, Math.round(text.value.length / 4.5)))
 const batchLines = computed(() => text.value.split('\n').map((line) => line.trim()).filter(Boolean))
 const selectableVoices = computed(() =>
-  voices.value.filter((voice) => engine.health?.mock || voice.id !== 'demo_edge'),
+  voices.value.filter((voice) => voice.available !== false && (engine.health?.mock || voice.id !== 'demo_edge')),
 )
 const canSubmit = computed(
   () =>

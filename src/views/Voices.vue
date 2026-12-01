@@ -141,7 +141,7 @@ watch(
           <div class="voice-avatar">{{ voice.name.slice(0, 1) }}</div>
           <div style="min-width:0">
             <strong>{{ voice.name }}</strong>
-            <div class="muted small">{{ voice.type }} · {{ voice.status }}</div>
+            <div class="muted small">{{ voice.type }} · {{ voice.available === false ? '模型缺失' : voice.status }}</div>
             <div class="muted tiny ellipsis">{{ voice.ref_text || voice.id }}</div>
           </div>
           <button v-if="voice.id !== 'demo_edge'" class="button ghost small" style="margin-left:auto" @click="remove(voice)">

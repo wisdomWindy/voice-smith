@@ -353,10 +353,21 @@ def get_voice(voice_id: str) -> Optional[dict[str, Any]]:
         return dict(row) if row else None
 
 
+def voice_available(voice: dict[str, Any]) -> bool:
+    if voice.get("type") != "trained":
+        return True
+    s1 = voice.get("s1_model")
+    s2 = voice.get("s2_model")
+    return bool(s1 and s2 and Path(str(s1)).is_file() and Path(str(s2)).is_file())
+
+
 def list_voices() -> list[dict[str, Any]]:
     with LOCK, closing(connect()) as conn:
         rows = conn.execute("SELECT * FROM voices ORDER BY created_at ASC").fetchall()
-        return [dict(r) for r in rows]
+        items = [dict(r) for r in rows]
+    for item in items:
+        item["available"] = voice_available(item)
+    return items
 
 
 def delete_voice(voice_id: str) -> bool:
@@ -435,14 +446,30 @@ def register_trained_voice(
         return None
     sample_audio = ""
     sample_text = ""
+    best: Optional[tuple[float, str, str]] = None
     for raw in list_path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         parts = line.split("|", 3)
-        if len(parts) == 4:
-            sample_audio, sample_text = parts[0].strip(), parts[3].strip()
-            break
+        if len(parts) != 4:
+            continue
+        audio_path, text = parts[0].strip(), parts[3].strip()
+        if not audio_path or not Path(audio_path).exists() or not text:
+            continue
+        try:
+            import soundfile as sf
+
+            duration = float(sf.info(audio_path).duration)
+        except Exception:  # noqa: BLE001
+            duration = 0.0
+        if duration < 3.0 or duration > 12.0:
+            continue
+        score = abs(duration - 7.0)
+        if best is None or score < best[0]:
+            best = (score, audio_path, text)
+    if best is not None:
+        sample_audio, sample_text = best[1], best[2]
     if not sample_audio or not Path(sample_audio).exists() or not sample_text:
         return None
     voice_id = f"trained_{training_id[-6:]}"
@@ -772,8 +799,8 @@ class AssetInstallRequest(BaseModel):
 class TrainingRequest(BaseModel):
     dataset_list: str
     exp_name: str = Field(default="my_voice", min_length=1, max_length=40)
-    s1_epochs: int = Field(default=5, ge=1, le=50)
-    s2_epochs: int = Field(default=2, ge=1, le=50)
+    s1_epochs: int = Field(default=10, ge=1, le=50)
+    s2_epochs: int = Field(default=8, ge=1, le=50)
     batch_size: int = Field(default=2, ge=1, le=8)
     num_workers: int = Field(default=2, ge=1, le=8)
     force: bool = False
@@ -1583,6 +1610,8 @@ def create_synthesis(req: SynthesisRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="voice not found")
     if real_ready() and not voice.get("ref_audio_path"):
         raise HTTPException(status_code=400, detail="voice has no reference audio")
+    if real_ready() and not voice_available(voice):
+        raise HTTPException(status_code=400, detail="音色模型文件缺失，请重新训练或删除该音色")
     params = {**req.params, "project_path": req.project_path or ""}
     job = create_job(req.text, req.voice_id, params, req.request_id)
     if job["status"] == "queued":

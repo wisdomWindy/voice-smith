@@ -98,6 +98,7 @@ export type Voice = {
   engine?: string | null
   s1_model?: string | null
   s2_model?: string | null
+  available?: boolean
 }
 
 export type Emotion = {
