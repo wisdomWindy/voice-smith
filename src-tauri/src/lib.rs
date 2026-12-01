@@ -1157,6 +1157,47 @@ fn delete_output(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    let raw = path.strip_prefix(r"\\?\").unwrap_or(&path);
+    let target = PathBuf::from(raw);
+    if !target.exists() {
+        return Err(format!("路径不存在：{raw}"));
+    }
+    let dir = if target.is_dir() {
+        target
+    } else {
+        target
+            .parent()
+            .ok_or_else(|| "无法获取所在文件夹".to_string())?
+            .to_path_buf()
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let mut command = std::process::Command::new("explorer");
+        command.arg(&dir);
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+            .spawn()
+            .map_err(|err| format!("打开文件夹失败：{err}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|err| format!("打开文件夹失败：{err}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|err| format!("打开文件夹失败：{err}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn create_project(name: Option<String>) -> Result<String, String> {
     let root = install_root().join("projects");
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
@@ -1239,6 +1280,7 @@ pub fn run() {
             create_project,
             delete_project,
             delete_output,
+            open_folder,
             pick_training_file
         ])
         .setup(|app| {

@@ -49,12 +49,8 @@ async function openFolder(path: string) {
   }
   error.value = ''
   try {
-    const { openPath, revealItemInDir } = await import('@tauri-apps/plugin-opener')
-    try {
-      await openPath(path)
-    } catch {
-      await revealItemInDir(path)
-    }
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_folder', { path })
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   }

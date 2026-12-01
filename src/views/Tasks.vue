@@ -59,8 +59,12 @@ async function retryJob(item: Job) {
 
 async function openFolder(item: Job) {
   if (!item.audio_path || !isTauri()) return
-  const { openPath } = await import('@tauri-apps/plugin-opener')
-  await openPath(item.audio_path.replace(/[\\/][^\\/]+$/, ''))
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_folder', { path: item.audio_path })
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err)
+  }
 }
 
 async function deleteAudio(item: Job) {
