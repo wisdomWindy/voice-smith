@@ -1227,6 +1227,7 @@ def _preprocess_audio(
     report: Callable[..., None],
     project_path: str = "",
     dataset_name: str = "",
+    deecho_agg: int = 0,
 ) -> dict[str, Any]:
     project = project_root(project_path)
     dataset_dir: Optional[Path] = None
@@ -1252,7 +1253,7 @@ def _preprocess_audio(
                     progress=round(0.05 + ((i + max(0.0, min(1.0, fraction))) / total) * 0.5, 3),
                 )
 
-            vocal = uvr5_engine.separate(source, progress=chunk_progress)
+            vocal = uvr5_engine.separate(source, progress=chunk_progress, deecho_agg=deecho_agg)
             report(stage=f"切片 {index + 1}/{total}", progress=round(0.55 + (index / total) * 0.05, 3))
             sliced = slice_engine.slice_audio(
                 Path(vocal["vocal_path"]),
@@ -1297,6 +1298,7 @@ def preprocess_task(task_id: str, payload: dict[str, Any], report: Callable[...,
         report,
         str(payload.get("project_path") or ""),
         str(payload.get("dataset_name") or ""),
+        int(payload.get("deecho_agg") or 0),
     )
 
 

@@ -9,6 +9,8 @@ const selectedId = ref(datasets.value[0]?.id || '')
 const creating = ref(false)
 const error = ref('')
 const message = ref('')
+const deechoEnabled = ref(false)
+const deechoStrength = ref(10)
 
 const visibleDatasets = computed(() => datasets.value.filter((item) => item.projectId === selectedProject.value?.id))
 const selected = computed(() => visibleDatasets.value.find((item) => item.id === selectedId.value))
@@ -32,6 +34,7 @@ async function run() {
       language: 'zh',
       speaker: 'speaker',
       min_sec: 5,
+      deecho_agg: deechoEnabled.value ? deechoStrength.value : 0,
     })
     message.value = `已加入队列：${task.title}（切换页面不会中断，进度请在「任务」页查看）`
   } catch (err) {
@@ -60,6 +63,17 @@ async function run() {
             {{ item.name }} · {{ item.rawAudios.length }} 个音频 · {{ item.status === 'raw' ? '待预处理' : '已预处理' }}
           </option>
         </select>
+      </label>
+      <p class="muted small">
+        人声处理顺序：Roformer 提取人声 → onnx_dereverb 去混响 → 可选 DeEchoAggressive 去回声；之后仍按原流程切片、ASR、生成训练清单。
+      </p>
+      <label class="check">
+        <input v-model="deechoEnabled" type="checkbox" />
+        <span>去回声（DeEchoAggressive，可选）</span>
+      </label>
+      <label v-if="deechoEnabled" class="field">
+        <span>去回声强度 {{ deechoStrength }}</span>
+        <input v-model.number="deechoStrength" class="range" type="range" min="1" max="20" step="1" />
       </label>
       <p class="muted small">
         每次点击都会创建一个独立任务，按顺序排队执行；任务统一在「任务」页查看、取消或删除。

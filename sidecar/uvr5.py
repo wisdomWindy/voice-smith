@@ -1,7 +1,8 @@
-"""UVR5 vocal/instrumental separation using the engine's HP2 model.
+"""Vocal cleanup pipeline: Roformer -> onnx dereverb -> optional DeEcho.
 
-The UVR5 weights are assets (``<data>/assets/gpt-sovits/tools/uvr5/uvr5_weights``);
-the separation code stays in the vendored engine source.
+The UVR5 weights live in ``<data>/assets/gpt-sovits/tools/uvr5/uvr5_weights``;
+the model code stays in the vendored engine source. Slicing and ASR are
+unchanged - this module only produces the cleaned vocal track.
 """
 
 from __future__ import annotations
@@ -16,19 +17,20 @@ from typing import Any, Callable, Optional
 
 import engine_paths
 
-# Long recordings blow up UVR5's single-pass STFT (a 40 minute file needs a
-# ~1 GiB complex array). Separate in short chunks and concatenate afterwards.
+# Long recordings blow up single-pass spectral processing (a 40 minute file
+# needs a ~1 GiB complex array). Process in short chunks and concatenate.
 CHUNK_SECONDS = 300.0
+ROFORMER_NAME = "model_bs_roformer_ep_317_sdr_12.9755"
 
 _ROOT: Path | None = None
 _ENGINE: Path | None = None
 _WEIGHTS: Path | None = None
-_MODEL = None
 _LOCK = threading.Lock()
+_MODELS: dict[str, Any] = {}
 
 
 def _plain(path: Path) -> Path:
-    """Drop the Windows verbatim prefix; UVR5 opens its model JSON with open()."""
+    """Drop the Windows verbatim prefix; upstream opens model JSON with open()."""
     text = str(path)
     if text.startswith("\\\\?\\"):
         text = text[4:]
@@ -45,26 +47,67 @@ def configure(data_dir: Path, engine_root: Path) -> None:
     _WEIGHTS = _plain(engine_paths.weights_root())
 
 
-def _load():
-    global _MODEL
-    assert _ENGINE is not None
-    model_path = (_WEIGHTS or engine_paths.weights_root()) / "tools" / "uvr5" / "uvr5_weights" / "HP2_all_vocals.pth"
-    if not model_path.exists():
-        raise FileNotFoundError(f"UVR5 model not found: {model_path}")
-    if _MODEL is None:
+def _weights_dir() -> Path:
+    assert _WEIGHTS is not None
+    return _WEIGHTS / "tools" / "uvr5" / "uvr5_weights"
+
+
+def _device() -> tuple[str, bool]:
+    import torch
+
+    cuda = torch.cuda.is_available()
+    return ("cuda" if cuda else "cpu", cuda)
+
+
+def _load_model(kind: str, deecho_agg: int = 0):
+    key = f"{kind}:{deecho_agg}" if kind == "deecho" else kind
+    with _LOCK:
+        cached = _MODELS.get(key)
+        if cached is not None:
+            return cached
+        assert _ENGINE is not None
         tools = str(_ENGINE / "tools" / "uvr5")
-        if tools not in sys.path:
-            sys.path.insert(0, tools)
+        for path in (tools, str(_ENGINE)):
+            if path not in sys.path:
+                sys.path.insert(0, path)
         for path in (str(_ENGINE / "runtime"), str(_ENGINE)):
             if path not in os.environ.get("PATH", ""):
                 os.environ["PATH"] = path + os.pathsep + os.environ.get("PATH", "")
-        from vr import AudioPre
+        device, cuda = _device()
+        weights = _weights_dir()
+        if kind == "roformer":
+            from bsroformer import Roformer_Loader
 
-        import torch
+            model_path = weights / f"{ROFORMER_NAME}.ckpt"
+            config_path = weights / f"{ROFORMER_NAME}.yaml"
+            if not model_path.exists():
+                raise FileNotFoundError(f"UVR5 model not found: {model_path}")
+            model = Roformer_Loader(
+                model_path=str(model_path),
+                config_path=str(config_path),
+                device=device,
+                is_half=cuda,
+            )
+        elif kind == "dereverb":
+            from mdxnet import MDXNetDereverb
 
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        _MODEL = AudioPre(10, str(model_path), device, device == "cuda")
-    return _MODEL
+            model = MDXNetDereverb(15)
+        elif kind == "deecho":
+            from vr import AudioPreDeEcho
+
+            model_path = weights / "VR-DeEchoAggressive.pth"
+            if not model_path.exists():
+                raise FileNotFoundError(f"UVR5 model not found: {model_path}")
+            model = AudioPreDeEcho(
+                agg=max(1, min(int(deecho_agg), 20)),
+                model_path=str(model_path),
+                device=device,
+                is_half=cuda,
+            )
+        else:
+            raise ValueError(f"unknown UVR5 model: {kind}")
+        _MODELS[key] = model
+        return model
 
 
 def _ffmpeg() -> str:
@@ -139,53 +182,111 @@ def _concat(paths: list[Path], out_path: Path) -> Path:
     return out_path
 
 
-def separate(audio_path: Path, progress: Optional[Callable[[float], None]] = None) -> dict[str, Any]:
+def _prepare_input(source: Path, target: Path) -> Path:
+    """UVR models are trained on 44.1 kHz stereo audio."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _run_ffmpeg(
+        [
+            _ffmpeg(),
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-vn",
+            "-ac",
+            "2",
+            "-ar",
+            "44100",
+            "-c:a",
+            "pcm_s16le",
+            str(target),
+        ]
+    )
+    return target
+
+
+def _first_audio(folder: Path) -> Optional[Path]:
+    files = sorted(
+        item
+        for item in folder.glob("*")
+        if item.is_file() and item.suffix.lower() in {".wav", ".flac", ".mp3"}
+    )
+    return files[0] if files else None
+
+
+def _clean_vocal(source: Path, work: Path, tag: str, deecho_agg: int = 0) -> tuple[Path, Optional[Path]]:
+    prepared = _prepare_input(source, work / f"{tag}_input.wav")
+
+    vocal_dir = work / f"{tag}_roformer_vocal"
+    ins_dir = work / f"{tag}_roformer_ins"
+    _load_model("roformer")._path_audio_(str(prepared), str(ins_dir), str(vocal_dir), "wav")
+    vocal = _first_audio(vocal_dir)
+    if vocal is None:
+        raise RuntimeError("Roformer produced no vocal track")
+    instrumental = _first_audio(ins_dir)
+
+    dereverb_vocal = work / f"{tag}_dereverb_vocal"
+    dereverb_other = work / f"{tag}_dereverb_other"
+    _load_model("dereverb")._path_audio_(str(vocal), str(dereverb_other), str(dereverb_vocal), "wav")
+    cleaned = _first_audio(dereverb_vocal)
+    if cleaned is not None:
+        vocal = cleaned
+
+    if deecho_agg > 0:
+        deecho_vocal = work / f"{tag}_deecho_vocal"
+        deecho_other = work / f"{tag}_deecho_other"
+        _load_model("deecho", deecho_agg)._path_audio_(str(vocal), str(deecho_other), str(deecho_vocal), "wav")
+        deechoed = _first_audio(deecho_vocal)
+        if deechoed is not None:
+            vocal = deechoed
+
+    return vocal, instrumental
+
+
+def separate(
+    audio_path: Path,
+    progress: Optional[Callable[[float], None]] = None,
+    deecho_agg: int = 0,
+) -> dict[str, Any]:
     assert _ROOT is not None
     audio_path = _plain(audio_path.resolve())
     if not audio_path.exists():
         raise FileNotFoundError(str(audio_path))
     work = _ROOT / uuid.uuid4().hex[:12]
-    vocal_dir = work / "vocal"
-    ins_dir = work / "instrumental"
-    vocal_dir.mkdir(parents=True, exist_ok=True)
-    ins_dir.mkdir(parents=True, exist_ok=True)
-    if _duration(audio_path) > CHUNK_SECONDS:
-        chunks = _split(audio_path, work / "chunks")
-        vocal_parts: list[Path] = []
-        ins_parts: list[Path] = []
-        for index, chunk in enumerate(chunks):
-            if progress:
-                progress(index / max(1, len(chunks)))
-            chunk_vocal = work / f"chunk_{index:03d}" / "vocal"
-            chunk_ins = work / f"chunk_{index:03d}" / "instrumental"
-            chunk_vocal.mkdir(parents=True, exist_ok=True)
-            chunk_ins.mkdir(parents=True, exist_ok=True)
-            with _LOCK:
-                _load()._path_audio_(str(chunk), str(chunk_ins), str(chunk_vocal), "wav")
-            vocal_parts.extend(sorted(chunk_vocal.glob("*")))
-            ins_parts.extend(sorted(chunk_ins.glob("*")))
-            if progress:
-                progress((index + 1) / max(1, len(chunks)))
-        if not vocal_parts:
-            raise RuntimeError("UVR5 produced no vocal track")
-        vocal_path = _concat(vocal_parts, work / "vocal_merged.wav")
-        instrumental_path = _concat(ins_parts, work / "instrumental_merged.wav") if ins_parts else None
-        return {
-            "vocal_path": str(vocal_path),
-            "instrumental_path": str(instrumental_path) if instrumental_path else None,
-            "work_dir": str(work),
-            "chunks": len(chunks),
-        }
-    with _LOCK:
-        _load()._path_audio_(str(audio_path), str(ins_dir), str(vocal_dir), "wav")
-    if progress:
-        progress(1.0)
-    vocals = sorted(vocal_dir.glob("*"))
-    instrumentals = sorted(ins_dir.glob("*"))
+    work.mkdir(parents=True, exist_ok=True)
+
+    chunks = _split(audio_path, work / "chunks") if _duration(audio_path) > CHUNK_SECONDS else [audio_path]
+    vocals: list[Path] = []
+    instrumentals: list[Path] = []
+    for index, chunk in enumerate(chunks):
+        if progress:
+            progress(index / max(1, len(chunks)))
+        vocal, instrumental = _clean_vocal(chunk, work, f"chunk_{index:03d}", deecho_agg)
+        vocals.append(vocal)
+        if instrumental is not None:
+            instrumentals.append(instrumental)
+        if progress:
+            progress((index + 1) / max(1, len(chunks)))
+
     if not vocals:
-        raise RuntimeError("UVR5 produced no vocal track")
+        raise RuntimeError("vocal cleanup produced no vocal track")
+    if len(vocals) > 1:
+        vocal_path = _concat(vocals, work / "vocal_merged.wav")
+    else:
+        vocal_path = vocals[0]
+    instrumental_path: Optional[Path] = None
+    if instrumentals:
+        instrumental_path = (
+            _concat(instrumentals, work / "instrumental_merged.wav")
+            if len(instrumentals) > 1
+            else instrumentals[0]
+        )
     return {
-        "vocal_path": str(vocals[0]),
-        "instrumental_path": str(instrumentals[0]) if instrumentals else None,
+        "vocal_path": str(vocal_path),
+        "instrumental_path": str(instrumental_path) if instrumental_path else None,
         "work_dir": str(work),
+        "chunks": len(chunks),
+        "deecho_agg": int(deecho_agg),
     }
