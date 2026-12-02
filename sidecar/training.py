@@ -369,6 +369,27 @@ def _newest(path: Path, pattern: str) -> Optional[Path]:
     return files[-1] if files else None
 
 
+def _cached_features_ready(exp_dir: Path, list_path: Path) -> bool:
+    text = exp_dir / "2-name2text-0.txt"
+    semantic = exp_dir / "6-name2semantic-0.tsv"
+    required_dirs = [exp_dir / "3-bert", exp_dir / "4-cnhubert", exp_dir / "5-wav32k", exp_dir / "7-sv_cn"]
+    if not text.is_file() or text.stat().st_size < 10:
+        return False
+    if not semantic.is_file() or semantic.stat().st_size < 10:
+        return False
+    if not list_path.is_file():
+        return False
+    cutoff = list_path.stat().st_mtime
+    if text.stat().st_mtime + 1 < cutoff or semantic.stat().st_mtime + 1 < cutoff:
+        return False
+    for folder in required_dirs:
+        if not folder.is_dir() or not any(folder.iterdir()):
+            return False
+        if folder.stat().st_mtime + 1 < cutoff:
+            return False
+    return True
+
+
 def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., None]) -> None:
     assert ROOT is not None and ENGINE is not None
     with _LOCK:
@@ -419,41 +440,47 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
             "version": "v5turbo",
         }
 
-        on_update(job_id, stage="text", progress=12, detail="文本与 BERT 特征")
-        env1 = {**env, **common, "bert_pretrained_dir": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "chinese-roberta-wwm-ext-large")}
-        _run(job_id, "1-get-text", _python_command(gpt / "prepare_datasets" / "1-get-text.py", ENGINE), ENGINE, env1, log_path)
-        text_out = exp_dir / "2-name2text-0.txt"
-        if not text_out.exists() or text_out.stat().st_size < 10:
-            raise RuntimeError("1-get-text produced no usable text; see training log")
+        if resume and _cached_features_ready(exp_dir, list_path):
+            _append(log_path, "=== resume: reuse cached preprocessing features ===")
+            if not (exp_dir / "2-name2text.txt").exists():
+                shutil.copy2(exp_dir / "2-name2text-0.txt", exp_dir / "2-name2text.txt")
+            on_update(job_id, stage="prepared", progress=55, detail="复用预处理特征")
+        else:
+            on_update(job_id, stage="text", progress=12, detail="文本与 BERT 特征")
+            env1 = {**env, **common, "bert_pretrained_dir": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "chinese-roberta-wwm-ext-large")}
+            _run(job_id, "1-get-text", _python_command(gpt / "prepare_datasets" / "1-get-text.py", ENGINE), ENGINE, env1, log_path)
+            text_out = exp_dir / "2-name2text-0.txt"
+            if not text_out.exists() or text_out.stat().st_size < 10:
+                raise RuntimeError("1-get-text produced no usable text; see training log")
 
-        on_update(job_id, stage="hubert", progress=28, detail="HuBERT 与 32k 音频")
-        env2 = {**env, **common, "cnhubert_base_dir": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "chinese-hubert-base")}
-        _run(job_id, "2-get-hubert", _python_command(gpt / "prepare_datasets" / "2-get-hubert-wav32k.py", ENGINE), ENGINE, env2, log_path)
+            on_update(job_id, stage="hubert", progress=28, detail="HuBERT 与 32k 音频")
+            env2 = {**env, **common, "cnhubert_base_dir": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "chinese-hubert-base")}
+            _run(job_id, "2-get-hubert", _python_command(gpt / "prepare_datasets" / "2-get-hubert-wav32k.py", ENGINE), ENGINE, env2, log_path)
 
-        on_update(job_id, stage="sv", progress=40, detail="说话人向量")
-        env_sv = {**env, **common, "sv_path": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "sv" / "pretrained_eres2netv2w24s4ep4.ckpt")}
-        _run(job_id, "2-get-sv", _python_command(gpt / "prepare_datasets" / "2-get-sv.py", ENGINE), ENGINE, env_sv, log_path)
+            on_update(job_id, stage="sv", progress=40, detail="说话人向量")
+            env_sv = {**env, **common, "sv_path": str(_weights() / "GPT_SoVITS" / "pretrained_models" / "sv" / "pretrained_eres2netv2w24s4ep4.ckpt")}
+            _run(job_id, "2-get-sv", _python_command(gpt / "prepare_datasets" / "2-get-sv.py", ENGINE), ENGINE, env_sv, log_path)
 
-        on_update(job_id, stage="semantic", progress=50, detail="语义 token")
-        semantic_cfg = json.loads((gpt / "configs" / "s2.json").read_text(encoding="utf-8"))
-        semantic_cfg["model"].pop("version", None)
-        semantic_cfg["model"]["gin_channels"] = 512
-        semantic_cfg_path = exp_dir / "s2_semantic.json"
-        semantic_cfg_path.write_text(json.dumps(semantic_cfg, ensure_ascii=False), encoding="utf-8")
-        env3 = {
-            **env,
-            **common,
-            "pretrained_s2G": str(
-                _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
-            ),
-            "s2config_path": str(semantic_cfg_path),
-        }
-        _run(job_id, "3-get-semantic", _python_command(gpt / "prepare_datasets" / "3-get-semantic.py", ENGINE), ENGINE, env3, log_path)
-        semantic_out = exp_dir / "6-name2semantic-0.tsv"
-        if not semantic_out.exists() or semantic_out.stat().st_size < 10:
-            raise RuntimeError("3-get-semantic produced no usable tokens; see training log")
+            on_update(job_id, stage="semantic", progress=50, detail="语义 token")
+            semantic_cfg = json.loads((gpt / "configs" / "s2.json").read_text(encoding="utf-8"))
+            semantic_cfg["model"].pop("version", None)
+            semantic_cfg["model"]["gin_channels"] = 512
+            semantic_cfg_path = exp_dir / "s2_semantic.json"
+            semantic_cfg_path.write_text(json.dumps(semantic_cfg, ensure_ascii=False), encoding="utf-8")
+            env3 = {
+                **env,
+                **common,
+                "pretrained_s2G": str(
+                    _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
+                ),
+                "s2config_path": str(semantic_cfg_path),
+            }
+            _run(job_id, "3-get-semantic", _python_command(gpt / "prepare_datasets" / "3-get-semantic.py", ENGINE), ENGINE, env3, log_path)
+            semantic_out = exp_dir / "6-name2semantic-0.tsv"
+            if not semantic_out.exists() or semantic_out.stat().st_size < 10:
+                raise RuntimeError("3-get-semantic produced no usable tokens; see training log")
 
-        shutil.copy2(exp_dir / "2-name2text-0.txt", exp_dir / "2-name2text.txt")
+            shutil.copy2(exp_dir / "2-name2text-0.txt", exp_dir / "2-name2text.txt")
 
         s1_epochs = max(1, min(int(spec.get("s1_epochs", 100000)), 100000))
         s2_epochs = max(1, min(int(spec.get("s2_epochs", 100000)), 100000))
