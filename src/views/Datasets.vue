@@ -184,14 +184,25 @@ async function confirmDelete() {
         </button>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table fixed">
+          <colgroup>
+            <col style="width: 36px" />
+            <col style="width: 160px" />
+            <col style="width: 100px" />
+            <col />
+            <col style="width: 210px" />
+          </colgroup>
           <thead><tr><th class="check-col"><input type="checkbox" :checked="allChecked" @change="toggleAll" /></th><th>名称</th><th>状态</th><th>原始音频</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="item in visibleDatasets" :key="item.id">
               <td class="check-col"><input type="checkbox" :checked="checked.includes(item.id)" @change="toggle(item.id)" /></td>
-              <td>{{ item.name }}</td>
-              <td>{{ item.status === 'raw' ? '待预处理' : '已预处理' }}</td>
-              <td class="ellipsis">{{ item.rawAudios.length }} 个音频 · {{ item.rawAudios[0] }}</td>
+              <td class="name-cell">{{ item.name }}</td>
+              <td class="nowrap">{{ item.status === 'raw' ? '待预处理' : '已预处理' }}</td>
+              <td class="audio-list">
+                <div class="muted small">{{ item.rawAudios.length }} 个音频</div>
+                <div v-for="path in item.rawAudios.slice(0, 5)" :key="path" class="audio-path" :title="path">{{ path }}</div>
+                <div v-if="item.rawAudios.length > 5" class="muted tiny">…还有 {{ item.rawAudios.length - 5 }} 个</div>
+              </td>
               <td class="row gap">
                 <button v-if="!item.sourceDir" class="button ghost small" @click="importExisting(item)">复制到项目</button>
                 <button class="button ghost small" @click="askDelete([item.id])">删除</button>
@@ -245,5 +256,25 @@ async function confirmDelete() {
   flex: 1;
   min-width: 0;
   color: var(--muted);
+}
+.table.fixed {
+  table-layout: fixed;
+}
+.name-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.audio-list {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  vertical-align: top;
+}
+.audio-path {
+  margin-top: 4px;
+  line-height: 1.55;
 }
 </style>
