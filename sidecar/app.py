@@ -97,7 +97,7 @@ def models_root() -> Path:
 
 
 def safe_name(raw: str, fallback: str = "dataset") -> str:
-    text = "".join(ch for ch in str(raw).strip() if ch not in '<>:"/\\|?*' and not ch.iscontrol())
+    text = "".join(ch for ch in str(raw).strip() if ch not in '<>:"/\\|?*' and ch.isprintable())
     text = text.strip().strip(".")[:60]
     return text or fallback
 
