@@ -12,6 +12,7 @@ const voiceId = ref('builtin_female')
 const emotionId = ref('')
 const speed = ref(1)
 const volume = ref(80)
+const sampleSteps = ref(8)
 const previewUrl = ref('')
 const audio = ref<HTMLAudioElement | null>(null)
 const job = ref<Job | null>(null)
@@ -106,6 +107,7 @@ async function preview() {
       speed: speed.value,
       volume: volume.value,
       emotion_id: emotionId.value || undefined,
+      sample_steps: sampleSteps.value,
     })
     revoke(previewUrl.value)
     previewUrl.value = URL.createObjectURL(blob)
@@ -146,7 +148,7 @@ async function submit() {
     const created = await engine.client.createSynthesis(
       text.value.trim(),
       voiceId.value,
-      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined },
+      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value },
       crypto.randomUUID(),
       selectedProject.value?.path || '',
     )
@@ -180,7 +182,7 @@ async function submitBatch() {
     const created = await engine.client.createBatch(
       batchLines.value,
       voiceId.value,
-      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined },
+      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value },
       crypto.randomUUID(),
       selectedProject.value?.path || '',
     )
@@ -275,6 +277,11 @@ onBeforeUnmount(() => {
           <label class="field">
             <span>音量 {{ volume }}</span>
             <input v-model.number="volume" class="range" type="range" min="0" max="100" step="1" />
+          </label>
+          <label class="field">
+            <span>采样步数 {{ sampleSteps }}</span>
+            <input v-model.number="sampleSteps" class="range" type="range" min="2" max="32" step="2" />
+            <small class="field-hint">V5 Turbo 原生 4 步；步数越高越慢，可对比 4 和 8 的电音表现。</small>
           </label>
         </div>
 

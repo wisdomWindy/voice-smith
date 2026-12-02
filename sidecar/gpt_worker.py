@@ -152,7 +152,7 @@ def main() -> int:
                 "seed": int(req.get("seed", -1)),
                 "parallel_infer": True,
                 "repetition_penalty": 1.35,
-                "sample_steps": 8,
+                "sample_steps": max(1, min(int(req.get("sample_steps") or 8), 64)),
                 "super_sampling": False,
                 "media_type": "wav",
             }
