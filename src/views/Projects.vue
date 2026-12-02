@@ -119,22 +119,24 @@ async function confirmRemove() {
       <p class="muted small">点击项目卡片选中项目，后续数据集、预处理、训练和推理都在选中项目中进行。</p>
     </div>
 
-    <div class="voice-grid" style="margin-top:16px">
+    <div class="project-grid">
       <div
         v-for="project in projects"
         :key="project.id"
-        class="voice-card"
+        class="voice-card project-card"
         :style="project.id === selectedProjectId ? 'border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)' : ''"
         @click="selectProject(project.id)"
       >
-        <input type="checkbox" :checked="sel.has(project.id)" @click.stop @change="sel.toggle(project.id)" />
-        <div class="voice-avatar">{{ project.name.slice(0, 1) }}</div>
-        <div style="min-width:0;flex:1">
-          <strong>{{ project.name }}</strong>
-          <div class="muted tiny ellipsis">{{ project.path }}</div>
-          <div class="muted tiny">{{ project.id === selectedProjectId ? '已选中' : '未选中' }}</div>
+        <div class="project-head">
+          <input type="checkbox" :checked="sel.has(project.id)" @click.stop @change="sel.toggle(project.id)" />
+          <div class="voice-avatar">{{ project.name.slice(0, 1) }}</div>
+          <div class="project-title">
+            <strong :title="project.name">{{ project.name }}</strong>
+            <div class="muted tiny">{{ project.id === selectedProjectId ? '已选中' : '未选中' }}</div>
+          </div>
         </div>
-        <div class="row gap">
+        <div class="muted tiny project-path" :title="project.path">{{ project.path }}</div>
+        <div class="row gap project-actions">
           <button class="button ghost small" @click.stop="openFolder(project.path)">打开项目</button>
           <button class="button ghost small" @click.stop="askRemove(project.id, project.name, project.path)">删除</button>
         </div>
