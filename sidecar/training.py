@@ -514,15 +514,26 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         _append(log_path, "training stopped by user; checkpoints kept for resume")
         stopped_s1 = _newest(exp_dir / "logs_s1", "*.ckpt")
         stopped_s2 = _newest(exp_dir / "logs_s2_v5turbo", "*_s*.pth") or _newest(exp_dir / "logs_s2_v5turbo", "G_*.pth")
-        on_update(
-            job_id,
-            stage="cancelled",
-            progress=0,
-            detail="已停止，可继续",
-            output_dir=str(exp_dir),
-            s1_model=str(stopped_s1) if stopped_s1 else None,
-            s2_model=str(stopped_s2) if stopped_s2 else None,
-        )
+        if stopped_s1 and stopped_s2:
+            on_update(
+                job_id,
+                stage="done",
+                progress=100,
+                detail="训练完成（S2 已停止）",
+                output_dir=str(exp_dir),
+                s1_model=str(stopped_s1),
+                s2_model=str(stopped_s2),
+            )
+        else:
+            on_update(
+                job_id,
+                stage="cancelled",
+                progress=0,
+                detail="已停止，可继续",
+                output_dir=str(exp_dir),
+                s1_model=str(stopped_s1) if stopped_s1 else None,
+                s2_model=str(stopped_s2) if stopped_s2 else None,
+            )
     except Exception as exc:  # noqa: BLE001
         _append(log_path, f"training failed: {exc}")
         on_update(job_id, stage="failed", progress=0, detail=str(exc)[:1000])

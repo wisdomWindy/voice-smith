@@ -179,7 +179,7 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="muted small">
-        训练不会按固定轮数自动停止：点「停止训练」结束当前阶段。S1 满意后停止，再点「进入 S2」开始音色细节训练；S2 同样由你决定何时停止。
+        训练不会按固定轮数自动停止：点「停止训练」结束当前阶段。S1 满意后停止，再点「进入 S2」开始音色细节训练；**S2 是最后阶段，停止 S2 即完成训练**，最终模型会加入模型库。
       </p>
       <div class="row gap" style="margin-top:14px">
         <button class="button primary" :disabled="primaryDisabled" @click="primaryAction">{{ primaryLabel }}</button>
@@ -203,7 +203,10 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else-if="resumableTraining" class="notice">
-        上次停在 {{ resumableTraining.phase === 's2' ? 'S2' : 'S1' }} 阶段。点「继续训练」从最近检查点接着跑；如果 S1 已满意，点「进入 S2」开始音色细节训练。
+        上次停在 {{ resumableTraining.phase === 's2' ? 'S2' : 'S1' }} 阶段。点「继续训练」从最近检查点接着跑；如果停在 S1 且已满意，点「进入 S2」开始音色细节训练。
+      </div>
+      <div v-else-if="items[0]?.status === 'succeeded'" class="banner success">
+        训练已完成，最终模型已加入模型库，可以在「推理」页使用。
       </div>
     </div>
 
