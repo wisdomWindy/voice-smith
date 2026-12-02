@@ -174,6 +174,10 @@ def _tail(path: Path, size: int = 16000) -> str:
 
 def _training_stats(log_path: Path, label: str) -> Optional[tuple[str, int]]:
     text = _tail(log_path)
+    stage = label.split()[0]
+    marker = f"=== {stage} train"
+    if marker in text:
+        text = text.rsplit(marker, 1)[-1]
     steps = re.findall(r"(\d+)\s*/\s*(\d+)", text)
     if not steps:
         return None
@@ -188,7 +192,11 @@ def _training_stats(log_path: Path, label: str) -> Optional[tuple[str, int]]:
             break
     if not total:
         return None
-    epochs = re.findall(r"(?:Train Epoch:|Epoch)\s*(\d+)", text)
+    epochs = (
+        re.findall(r"Epoch\s*(\d+)", text)
+        if stage == "S1"
+        else re.findall(r"Train Epoch:\s*(\d+)", text)
+    )
     epoch = int(epochs[-1]) if epochs else 0
     if label.startswith("S1"):
         shown_epoch = epoch + 1
