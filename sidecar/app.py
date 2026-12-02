@@ -1832,8 +1832,8 @@ def job_delete(job_id: str) -> dict[str, Any]:
     audio_path = job.get("audio_path")
     if audio_path:
         target = Path(audio_path).resolve()
-        root = OUTPUT_DIR.resolve()
-        if target == root or root in target.parents:
+        roots = [OUTPUT_DIR.resolve(), (DATA_DIR.parent / "projects").resolve()]
+        if any(target == root or root in target.parents for root in roots):
             target.unlink(missing_ok=True)
     with LOCK, closing(connect()) as conn:
         conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
