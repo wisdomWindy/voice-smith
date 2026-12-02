@@ -37,7 +37,11 @@ function submit() {
       <div v-if="open" class="project-mask" @click.self="emit('cancel')">
         <div class="project-dialog" role="dialog" aria-modal="true" aria-label="创建项目">
           <div class="project-head">
-            <div class="project-icon">VS</div>
+            <div class="project-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </div>
             <div>
               <h3>创建项目</h3>
               <p>项目会创建在安装目录的 <code>projects</code> 文件夹中。</p>
@@ -88,7 +92,7 @@ function submit() {
   backdrop-filter: blur(3px);
 }
 .project-dialog {
-  width: min(460px, 100%);
+  width: min(420px, 100%);
   display: grid;
   gap: 14px;
   padding: 20px;
@@ -99,7 +103,7 @@ function submit() {
 }
 .project-head {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: flex-start;
 }
 .project-icon {
@@ -109,13 +113,12 @@ function submit() {
   place-items: center;
   flex: none;
   border-radius: 10px;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--accent);
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
 }
 .project-head h3 {
-  margin: 1px 0 5px;
+  margin: 1px 0 7px;
   font-size: 15px;
   color: var(--text);
 }
@@ -123,8 +126,8 @@ function submit() {
 .project-hint {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.65;
 }
 .project-head code,
 .project-hint code {

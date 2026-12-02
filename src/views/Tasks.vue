@@ -5,6 +5,7 @@ import { isTauri, type Job, type TaskInfo, type Training } from '../lib/engine'
 import { datasets, updateDataset } from '../lib/datasets'
 import { useSelection } from '../lib/selection'
 import { taskDetail, taskLabel, taskPercent, taskStatusLabel, taskStatusTone } from '../lib/taskView'
+import { confirmDialog } from '../lib/dialog'
 
 const engine = useEngineStore()
 const trainings = ref<Training[]>([])
@@ -37,7 +38,12 @@ async function retryTraining(item: Training) {
   if (!engine.client) return
   error.value = ''
   const needsForce = /at least 60s|dataset QC|too short|数据.*60 秒/i.test(item.detail || '')
-  if (needsForce && !window.confirm('上次失败与数据时长/QC 有关，重试会跳过这些检查。继续？')) return
+  if (needsForce && !(await confirmDialog({
+    title: '强制重试',
+    message: '上次失败与数据时长/QC 有关，重试会跳过这些检查。继续？',
+    confirmText: '重试',
+    danger: true,
+  }))) return
   try {
     await engine.client.createTraining({
       dataset_list: item.dataset_list,
@@ -80,7 +86,12 @@ async function openFolder(item: Job) {
 
 async function deleteAudio(item: Job) {
   if (!engine.client) return
-  if (!window.confirm('删除这条推理记录和对应音频？')) return
+  if (!(await confirmDialog({
+    title: '删除推理记录',
+    message: '删除这条推理记录和对应音频？',
+    confirmText: '删除',
+    danger: true,
+  }))) return
   await engine.client.deleteJob(item.id)
   await load()
 }
@@ -101,7 +112,12 @@ async function cancelTask(item: TaskInfo) {
 
 async function deleteTask(item: TaskInfo) {
   if (!engine.client) return
-  if (!window.confirm(`删除任务「${item.title}」？将同时删除它的切片目录和训练清单。`)) return
+  if (!(await confirmDialog({
+    title: '删除预处理任务',
+    message: `删除任务「${item.title}」？将同时删除它的切片目录和训练清单。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     await engine.client.deleteTask(item.id)
@@ -118,7 +134,12 @@ async function deleteTask(item: TaskInfo) {
 
 async function deleteTraining(item: Training) {
   if (!engine.client) return
-  if (!window.confirm(`删除训练「${item.exp_name}」？将删除实验目录、模型文件和对应的微调音色。`)) return
+  if (!(await confirmDialog({
+    title: '删除训练任务',
+    message: `删除训练「${item.exp_name}」？将删除实验目录、模型文件和对应的微调音色。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     await engine.client.deleteTraining(item.id)
@@ -141,7 +162,12 @@ function toggleAllJobs(event: Event) {
 async function batchDeleteTasks() {
   const ids = [...taskSel.checked.value]
   if (!ids.length || !engine.client) return
-  if (!window.confirm(`删除选中的 ${ids.length} 个预处理任务？将同时删除切片目录和训练清单。`)) return
+  if (!(await confirmDialog({
+    title: '批量删除预处理任务',
+    message: `删除选中的 ${ids.length} 个预处理任务？将同时删除切片目录和训练清单。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) {
@@ -168,7 +194,12 @@ async function batchDeleteTrainings() {
     return item && !isActive(item.status)
   })
   if (!ids.length) return
-  if (!window.confirm(`删除选中的 ${ids.length} 个训练任务？将删除实验目录、模型文件和对应音色。`)) return
+  if (!(await confirmDialog({
+    title: '批量删除训练任务',
+    message: `删除选中的 ${ids.length} 个训练任务？将删除实验目录、模型文件和对应音色。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) await engine.client.deleteTraining(id)
@@ -186,7 +217,12 @@ async function batchDeleteJobs() {
     return item && !isActive(item.status)
   })
   if (!ids.length) return
-  if (!window.confirm(`删除选中的 ${ids.length} 条推理任务和对应音频？`)) return
+  if (!(await confirmDialog({
+    title: '批量删除推理任务',
+    message: `删除选中的 ${ids.length} 条推理任务和对应音频？`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) await engine.client.deleteJob(id)

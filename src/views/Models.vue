@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import type { ModelFile } from '../lib/engine'
 import { useSelection } from '../lib/selection'
+import { confirmDialog } from '../lib/dialog'
 
 const engine = useEngineStore()
 const items = ref<ModelFile[]>([])
@@ -21,7 +22,12 @@ async function load() {
 
 async function remove(item: ModelFile) {
   if (!engine.client) return
-  if (!window.confirm(`删除模型文件「${item.name}」？该文件不可恢复。`)) return
+  if (!(await confirmDialog({
+    title: '删除模型文件',
+    message: `删除模型文件「${item.name}」？该文件不可恢复。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   try {
     await engine.client.deleteModel(item.id)
     message.value = `已删除 ${item.name}`
@@ -48,7 +54,12 @@ async function batchRemove() {
   if (!engine.client) return
   const ids = [...sel.checked.value]
   if (!ids.length) return
-  if (!window.confirm(`删除选中的 ${ids.length} 个模型文件？文件不可恢复。`)) return
+  if (!(await confirmDialog({
+    title: '批量删除模型文件',
+    message: `删除选中的 ${ids.length} 个模型文件？文件不可恢复。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) await engine.client.deleteModel(id)

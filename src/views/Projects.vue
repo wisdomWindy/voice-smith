@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue'
 import ProjectCreateDialog from '../components/ProjectCreateDialog.vue'
 import { isTauri } from '../lib/engine'
 import { useSelection } from '../lib/selection'
+import { confirmDialog } from '../lib/dialog'
 import {
   addProject,
   projects,
@@ -23,7 +24,12 @@ const sel = useSelection()
 async function batchRemove() {
   if (!isTauri() || !sel.checked.value.length) return
   const ids = [...sel.checked.value]
-  if (!window.confirm(`删除选中的 ${ids.length} 个项目？项目文件夹及其中所有数据将被永久删除。`)) return
+  if (!(await confirmDialog({
+    title: '批量删除项目',
+    message: `删除选中的 ${ids.length} 个项目？项目文件夹及其中所有数据将被永久删除。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   try {
     const { invoke } = await import('@tauri-apps/api/core')
     for (const id of ids) {

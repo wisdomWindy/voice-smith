@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import { isTauri, type Emotion, type Voice } from '../lib/engine'
 import { useSelection } from '../lib/selection'
+import { confirmDialog } from '../lib/dialog'
 
 const engine = useEngineStore()
 const voices = ref<Voice[]>([])
@@ -84,7 +85,12 @@ watch(voices, (items) => {
 
 async function remove(voice: Voice) {
   if (!engine.client) return
-  if (!window.confirm(`删除音色「${voice.name}」？参考音频也会删除。`)) return
+  if (!(await confirmDialog({
+    title: '删除音色',
+    message: `删除音色「${voice.name}」？参考音频也会删除。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   try {
     await engine.client.deleteVoice(voice.id)
     await load()
@@ -97,7 +103,12 @@ async function batchRemove() {
   if (!engine.client) return
   const ids = sel.checked.value.filter((id) => id !== 'demo_edge')
   if (!ids.length) return
-  if (!window.confirm(`删除选中的 ${ids.length} 个音色？参考音频也会删除。`)) return
+  if (!(await confirmDialog({
+    title: '批量删除音色',
+    message: `删除选中的 ${ids.length} 个音色？参考音频也会删除。`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) await engine.client.deleteVoice(id)

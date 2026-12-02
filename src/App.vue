@@ -5,6 +5,7 @@ import { useEngineStore } from './stores/engine'
 import { isTauri, platformTag } from './lib/engine'
 import { APP_VERSION } from './lib/release'
 import SetupDialog from './components/SetupDialog.vue'
+import GlobalConfirm from './components/GlobalConfirm.vue'
 import AppIcon from './components/AppIcon.vue'
 import { startTaskWatcher } from './lib/taskWatcher'
 
@@ -220,7 +221,7 @@ const statusText = computed(() => {
   </div>
 
   <div v-if="showDonate" class="modal-mask" @click.self="showDonate = false">
-    <div class="modal">
+    <div class="modal donate-modal">
       <h2>支持 VoiceSmith</h2>
       <p class="muted small">如果这个工具帮到了你，可以扫码请作者喝杯咖啡。捐赠完全自愿，不影响任何功能。</p>
       <div class="row gap" style="margin:10px 0">
@@ -246,4 +247,5 @@ const statusText = computed(() => {
   </div>
 
   <SetupDialog :open="setupOpen" :platform="platform" @done="onSetupDone" @close="onSetupClose" />
+  <GlobalConfirm />
 </template>

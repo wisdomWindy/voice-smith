@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import type { Job } from '../lib/engine'
 import { useSelection } from '../lib/selection'
+import { confirmDialog } from '../lib/dialog'
 
 const engine = useEngineStore()
 const items = ref<Job[]>([])
@@ -17,7 +18,12 @@ async function batchDelete() {
   if (!engine.client) return
   const ids = [...sel.checked.value]
   if (!ids.length) return
-  if (!window.confirm(`删除选中的 ${ids.length} 条推理记录和对应音频？`)) return
+  if (!(await confirmDialog({
+    title: '批量删除推理记录',
+    message: `删除选中的 ${ids.length} 条推理记录和对应音频？`,
+    confirmText: '删除',
+    danger: true,
+  }))) return
   error.value = ''
   try {
     for (const id of ids) await engine.client.deleteJob(id)
