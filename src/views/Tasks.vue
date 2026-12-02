@@ -141,7 +141,7 @@ function toggleAllJobs(event: Event) {
 async function batchDeleteTasks() {
   const ids = [...taskSel.checked.value]
   if (!ids.length || !engine.client) return
-  if (!window.confirm(`删除选中的 ${ids.length} 个后台任务？将同时删除切片目录和训练清单。`)) return
+  if (!window.confirm(`删除选中的 ${ids.length} 个预处理任务？将同时删除切片目录和训练清单。`)) return
   error.value = ''
   try {
     for (const id of ids) {
@@ -211,27 +211,10 @@ onUnmounted(() => {
     <div v-if="error" class="inline-error">{{ error }}</div>
 
     <div class="card">
-      <div class="card-head"><h2>数据集预处理</h2></div>
-      <div class="table-wrap">
-        <table class="table">
-          <thead><tr><th>数据集</th><th>状态</th><th>清单</th></tr></thead>
-          <tbody>
-            <tr v-for="item in datasets" :key="item.id">
-              <td>{{ item.name }}</td>
-              <td>{{ item.status === 'preprocessed' ? '已完成' : '待预处理' }}</td>
-              <td class="ellipsis">{{ item.listPath || '—' }}</td>
-            </tr>
-            <tr v-if="!datasets.length"><td colspan="3" class="muted">还没有数据集。</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:16px">
       <div class="card-head">
         <div>
-          <h2>后台任务</h2>
-          <p class="muted small">预处理等长任务按顺序排队执行，切换页面不会中断。</p>
+          <h2>数据集预处理</h2>
+          <p class="muted small">预处理任务在后台按顺序执行，切换页面不会中断。</p>
         </div>
         <button v-if="taskSel.checked.value.length" class="button danger small" @click="batchDeleteTasks">
           批量删除（{{ taskSel.checked.value.length }}）
@@ -252,7 +235,7 @@ onUnmounted(() => {
                 <button v-if="!isActive(item.status)" class="button danger small" @click="deleteTask(item)">删除</button>
               </td>
             </tr>
-            <tr v-if="!tasks.length"><td colspan="6" class="muted">还没有后台任务。</td></tr>
+            <tr v-if="!tasks.length"><td colspan="6" class="muted">还没有预处理任务。</td></tr>
           </tbody>
         </table>
       </div>
