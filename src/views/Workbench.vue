@@ -12,7 +12,7 @@ const voiceId = ref('builtin_female')
 const emotionId = ref('')
 const speed = ref(1)
 const volume = ref(80)
-const sampleSteps = ref(8)
+const sampleSteps = ref(32)
 const previewUrl = ref('')
 const audio = ref<HTMLAudioElement | null>(null)
 const job = ref<Job | null>(null)
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
           <label class="field">
             <span>采样步数 {{ sampleSteps }}</span>
             <input v-model.number="sampleSteps" class="range" type="range" min="2" max="32" step="2" />
-            <small class="field-hint">V5 Turbo 原生 4 步；步数越高越慢，可对比 4 和 8 的电音表现。</small>
+            <small class="field-hint">V4 原生 32 步；步数越高越慢，可适当降低以加快生成。</small>
           </label>
         </div>
 

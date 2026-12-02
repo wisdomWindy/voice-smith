@@ -56,10 +56,10 @@ def build_config(engine: Path, data_dir: Path) -> Path:
         {
             "device": device,
             "is_half": device == "cuda",
-            "version": "v5turbo",
+            "version": "v4",
             "t2s_weights_path": str(weights / "GPT_SoVITS" / "pretrained_models" / "s1v3.ckpt"),
             "vits_weights_path": str(
-                weights / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
+                weights / "GPT_SoVITS" / "pretrained_models" / "gsv-v4-pretrained" / "s2Gv4.pth"
             ),
             "cnhuhbert_base_path": str(weights / "GPT_SoVITS" / "pretrained_models" / "chinese-hubert-base"),
             "bert_base_path": str(
@@ -152,7 +152,7 @@ def main() -> int:
                 "seed": int(req.get("seed", -1)),
                 "parallel_infer": True,
                 "repetition_penalty": 1.35,
-                "sample_steps": max(1, min(int(req.get("sample_steps") or 8), 64)),
+                "sample_steps": max(1, min(int(req.get("sample_steps") or 32), 64)),
                 "super_sampling": False,
                 "media_type": "wav",
             }

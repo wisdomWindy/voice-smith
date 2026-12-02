@@ -46,8 +46,8 @@ _ENGINE: Path | None = None
 
 REQUIRED_WEIGHTS: tuple[str, ...] = (
     "GPT_SoVITS/pretrained_models/s1v3.ckpt",
-    "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/s2Gv5turbo.pth",
-    "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/vocoder.pth",
+    "GPT_SoVITS/pretrained_models/gsv-v4-pretrained/s2Gv4.pth",
+    "GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth",
 )
 
 

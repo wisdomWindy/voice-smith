@@ -51,7 +51,7 @@ async function run() {
       <div class="card-head">
         <div>
           <h2>预处理配置</h2>
-          <p class="muted small">选择数据集，自动执行 V5 预处理：人声分离、切片、ASR、训练清单。</p>
+          <p class="muted small">选择数据集，自动执行 V4 预处理：人声分离、切片、ASR、训练清单。</p>
         </div>
       </div>
       <div v-if="error" class="inline-error">{{ error }}</div>

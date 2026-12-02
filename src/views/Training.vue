@@ -144,7 +144,7 @@ onUnmounted(() => {
       <div class="card-head">
         <div>
           <h2>训练配置</h2>
-          <p class="muted small">选择预处理完成的数据集，启动 V5 微调训练。</p>
+          <p class="muted small">选择预处理完成的数据集，启动 V4 微调训练。</p>
         </div>
       </div>
       <div v-if="error" class="inline-error">{{ error }}</div>

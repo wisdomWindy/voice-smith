@@ -257,7 +257,7 @@ def init_db() -> None:
             "ref_text": "TEXT",
             "prompt_lang": "TEXT DEFAULT 'zh'",
             "text_lang": "TEXT DEFAULT 'zh'",
-            "model_version": "TEXT DEFAULT 'v5turbo'",
+            "model_version": "TEXT DEFAULT 'v4'",
             "engine": "TEXT DEFAULT 'mock'",
             "s1_model": "TEXT",
             "s2_model": "TEXT",
@@ -304,11 +304,11 @@ def init_db() -> None:
                     "先帝创业未半而中道崩殂，今天下三分，益州疲弊，此诚危急存亡之秋也。",
                     "zh",
                     "zh",
-                    "v5turbo",
+                    "v4",
                     "gpt-sovits",
                 ),
             )
-            conn.execute("UPDATE voices SET model_version='v5turbo' WHERE id='demo_hui'")
+            conn.execute("UPDATE voices SET model_version='v4' WHERE id='demo_hui'")
         builtin = builtin_voices_dir()
         if builtin:
             manifest = json.loads((builtin / "manifest.json").read_text(encoding="utf-8"))
@@ -341,7 +341,7 @@ def init_db() -> None:
                         str(item["ref_text"]),
                         str(item.get("prompt_lang") or "zh"),
                         str(item.get("text_lang") or "zh"),
-                        "v5turbo",
+                        "v4",
                         "gpt-sovits",
                     ),
                 )
@@ -547,7 +547,7 @@ def register_trained_voice(
                 sample_text,
                 "zh",
                 "zh",
-                "v5turbo",
+                "v4",
                 "gpt-sovits",
                 s1_model,
                 s2_model,
@@ -603,11 +603,11 @@ def run_real_job(job_id: str, text: str, voice: dict[str, Any], params: dict[str
         "text_lang": str(voice.get("text_lang") or "zh"),
         "prompt_lang": str(voice.get("prompt_lang") or "zh"),
         "speed": params.get("speed", 1.0),
-        "sample_steps": max(1, min(int(params.get("sample_steps") or 8), 64)),
+        "sample_steps": max(1, min(int(params.get("sample_steps") or 32), 64)),
         "seed": params.get("seed", -1),
         "s1_model": voice.get("s1_model"),
         "s2_model": voice.get("s2_model"),
-        "model_version": voice.get("model_version") or "v5turbo",
+        "model_version": voice.get("model_version") or "v4",
     }
     try:
         response = get_real_engine().synthesize(request)
@@ -877,7 +877,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "version": APP_VERSION,
         "engine": "gpt-sovits" if engine_ready else "mock",
-        "model": "v5turbo" if engine_ready else "none",
+        "model": "v4" if engine_ready else "none",
         "mock": not engine_ready,
         "assets_ready": assets_ready,
         "python": sys.version.split()[0],
@@ -1020,7 +1020,7 @@ def doctor() -> dict[str, Any]:
         "id": "weights", "name": "GPT/SoVITS/SV 权重",
         "status": "pass" if not missing_weights else "warn",
         "detail": "已就绪" if not missing_weights else "缺少：" + ", ".join(missing_weights),
-        "fix": "" if not missing_weights else "在模型资产页导入 s1v3/s2Gv5turbo/vocoder.pth/SV 权重",
+        "fix": "" if not missing_weights else "在模型资产页导入 s1v3/s2Gv4/vocoder.pth/SV 权重",
     })
 
     counts = {"pass": 0, "warn": 0, "fail": 0}
@@ -1376,7 +1376,7 @@ def models() -> dict[str, Any]:
         for exp_dir in sorted(root.iterdir()):
             if not exp_dir.is_dir():
                 continue
-            s2_dir = exp_dir / "logs_s2_v5turbo"
+            s2_dir = exp_dir / "logs_s2_v4"
             s1_dir = exp_dir / "logs_s1"
             if not s1_dir.is_dir() or not any(s1_dir.rglob("*.ckpt")):
                 continue
@@ -1486,7 +1486,7 @@ def training_resume(training_id: str, stage: str = Query(default="")) -> dict[st
     if not exp_dir or not Path(exp_dir).is_dir():
         raise HTTPException(status_code=409, detail="找不到上次训练的检查点，请重新开始")
     checkpoints = list((Path(exp_dir) / "logs_s1" / "ckpt").glob("*.ckpt")) + list(
-        (Path(exp_dir) / "logs_s2_v5turbo").glob("G_*.pth")
+        (Path(exp_dir) / "logs_s2_v4").glob("G_*.pth")
     )
     if not checkpoints:
         raise HTTPException(status_code=409, detail="没有可继续的检查点（训练可能还没保存进度）")
@@ -1650,7 +1650,7 @@ def preview(req: PreviewRequest) -> Response:
             "text_lang": str(voice.get("text_lang") or "zh"),
             "prompt_lang": str(voice.get("prompt_lang") or "zh"),
             "speed": req.params.get("speed", 1.0),
-            "sample_steps": max(1, min(int(req.params.get("sample_steps") or 8), 64)),
+            "sample_steps": max(1, min(int(req.params.get("sample_steps") or 32), 64)),
             "seed": req.params.get("seed", -1),
             "s1_model": voice.get("s1_model"),
             "s2_model": voice.get("s2_model"),

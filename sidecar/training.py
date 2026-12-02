@@ -231,7 +231,7 @@ def prune_all_checkpoints() -> None:
         return
     for experiment in MODELS_ROOT.iterdir():
         if experiment.is_dir():
-            _prune_s2_checkpoints(experiment / "logs_s2_v5turbo")
+            _prune_s2_checkpoints(experiment / "logs_s2_v4")
 
 
 def _run(
@@ -384,18 +384,18 @@ def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers
             "if_save_latest": 1,
             "if_save_every_weights": True,
             "pretrained_s2G": str(
-                _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
+                _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v4-pretrained" / "s2Gv4.pth"
             ),
             "pretrained_s2D": "",
         }
     )
     base["data"]["exp_dir"] = str(exp_dir)
     base["data"]["num_workers"] = int(num_workers)
-    base["model"]["version"] = "v5turbo"
+    base["model"]["version"] = "v4"
     base["model"]["gin_channels"] = 512
-    base["s2_ckpt_dir"] = str(exp_dir / "logs_s2_v5turbo")
+    base["s2_ckpt_dir"] = str(exp_dir / "logs_s2_v4")
     base["name"] = exp_dir.name
-    base["save_weight_dir"] = str(exp_dir / "logs_s2_v5turbo")
+    base["save_weight_dir"] = str(exp_dir / "logs_s2_v4")
     path = exp_dir / "s2.json"
     path.write_text(json.dumps(base, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
@@ -477,7 +477,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
             "all_parts": "1",
             "opt_dir": str(exp_dir),
             "is_half": "True",
-            "version": "v5turbo",
+            "version": "v4",
         }
 
         if resume and _cached_features_ready(exp_dir, list_path):
@@ -511,7 +511,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
                 **env,
                 **common,
                 "pretrained_s2G": str(
-                    _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
+                    _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v4-pretrained" / "s2Gv4.pth"
                 ),
                 "s2config_path": str(semantic_cfg_path),
             }
@@ -553,20 +553,20 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         on_update(job_id, stage="s2", phase="s2", progress=76, detail="S2 训练 · 手动停止")
         s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
         try:
-            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v5turbo")
+            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
         except RuntimeError:
             if not _log_has_oom(log_path):
                 raise
             _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
             on_update(job_id, stage="s2", progress=76, detail="S2 OOM 自愈 · segment=10240")
             s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
-            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v5turbo")
+            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
 
         s1_model = _newest(exp_dir / "logs_s1", f"{exp_dir.name}-e{s1_epochs}.ckpt") or _newest(exp_dir / "logs_s1", "*.ckpt")
         s2_model = (
-            _newest(exp_dir / "logs_s2_v5turbo", f"{exp_dir.name}_e{s2_epochs}_s*.pth")
-            or _newest(exp_dir / "logs_s2_v5turbo", "*_s*.pth")
-            or _newest(exp_dir / "logs_s2_v5turbo", "G_*.pth")
+            _newest(exp_dir / "logs_s2_v4", f"{exp_dir.name}_e{s2_epochs}_s*.pth")
+            or _newest(exp_dir / "logs_s2_v4", "*_s*.pth")
+            or _newest(exp_dir / "logs_s2_v4", "G_*.pth")
         )
         on_update(
             job_id,
@@ -580,7 +580,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
     except TrainingCancelled:
         _append(log_path, "training stopped by user; checkpoints kept for resume")
         stopped_s1 = _newest(exp_dir / "logs_s1", "*.ckpt")
-        stopped_s2 = _newest(exp_dir / "logs_s2_v5turbo", "*_s*.pth") or _newest(exp_dir / "logs_s2_v5turbo", "G_*.pth")
+        stopped_s2 = _newest(exp_dir / "logs_s2_v4", "*_s*.pth") or _newest(exp_dir / "logs_s2_v4", "G_*.pth")
         if stopped_s1 and stopped_s2:
             on_update(
                 job_id,
