@@ -437,6 +437,40 @@ def delete_emotion(emotion_id: str) -> bool:
     return True
 
 
+def _reference_score(audio_path: str, duration: float) -> Optional[float]:
+    """Score a training slice for use as the inference prompt."""
+    try:
+        import numpy as np
+        import soundfile as sf
+
+        data, _ = sf.read(audio_path, dtype="float32", always_2d=False)
+    except Exception:  # noqa: BLE001
+        return None
+    if getattr(data, "ndim", 1) > 1:
+        data = data.mean(axis=1)
+    if data.size == 0:
+        return None
+    peak = float(np.max(np.abs(data)))
+    rms = float(np.sqrt(np.mean(data * data)))
+    if rms < 0.01:
+        return None
+    silence = float(np.mean(np.abs(data) < 0.006))
+    clipping = float(np.mean(np.abs(data) > 0.995))
+    duration_score = max(0.0, min(1.0, 1.0 - abs(duration - 7.0) / 4.0))
+    rms_score = max(0.0, min(1.0, rms / 0.05))
+    if rms > 0.18:
+        rms_score *= max(0.2, 1.0 - (rms - 0.18) * 4)
+    silence_score = max(0.0, 1.0 - silence * 2.0)
+    clip_score = max(0.0, 1.0 - clipping * 20.0)
+    return (
+        duration_score * 0.35
+        + rms_score * 0.25
+        + silence_score * 0.25
+        + clip_score * 0.15
+        + (0.05 if peak < 0.99 else 0.0)
+    )
+
+
 def register_trained_voice(
     training_id: str,
     record: dict[str, Any],
@@ -469,8 +503,10 @@ def register_trained_voice(
             duration = 0.0
         if duration < 3.0 or duration > 12.0:
             continue
-        score = abs(duration - 7.0)
-        if best is None or score < best[0]:
+        score = _reference_score(audio_path, duration)
+        if score is None:
+            continue
+        if best is None or score > best[0]:
             best = (score, audio_path, text)
     if best is not None:
         sample_audio, sample_text = best[1], best[2]
