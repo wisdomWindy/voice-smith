@@ -30,6 +30,7 @@ const resumableTraining = computed(() => {
     items.value.find(
       (item) =>
         ['failed', 'cancelled'].includes(item.status) &&
+        Boolean(item.s1_model || item.s2_model) &&
         item.dataset_list === list &&
         item.exp_name === name &&
         Boolean(item.output_dir),
