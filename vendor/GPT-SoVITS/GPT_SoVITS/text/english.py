@@ -185,7 +185,7 @@ def read_dict_new():
 
 
 def hot_reload_hot(g2p_dict):
-    with open(CMU_DICT_HOT_PATH) as f:
+    with open(CMU_DICT_HOT_PATH, encoding="utf-8") as f:
         line = f.readline()
         line_index = 1
         while line:
