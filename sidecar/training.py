@@ -163,6 +163,45 @@ def _python_command(script: Path, engine: Path) -> list[str]:
     return [sys.executable, "-c", _ENGINE_PATH_BOOTSTRAP, str(engine), str(script)]
 
 
+def _tail(path: Path, size: int = 16000) -> str:
+    try:
+        with path.open("rb") as handle:
+            handle.seek(max(0, path.stat().st_size - size))
+            return handle.read().decode("utf-8", "ignore")
+    except OSError:
+        return ""
+
+
+def _training_stats(log_path: Path, label: str) -> Optional[tuple[str, int]]:
+    text = _tail(log_path)
+    steps = re.findall(r"(\d+)\s*/\s*(\d+)", text)
+    if not steps:
+        return None
+    current, total = 0, 0
+    for raw_current, raw_total in reversed(steps):
+        try:
+            cur, tot = int(raw_current), int(raw_total)
+        except ValueError:
+            continue
+        if tot and 0 <= cur <= tot:
+            current, total = cur, tot
+            break
+    if not total:
+        return None
+    epochs = re.findall(r"(?:Train Epoch:|Epoch)\s*(\d+)", text)
+    epoch = int(epochs[-1]) if epochs else 0
+    if label.startswith("S1"):
+        shown_epoch = epoch + 1
+        global_step = epoch * total + current
+        progress = 58 + round(18 * (current / total))
+    else:
+        shown_epoch = epoch or 1
+        global_step = (max(epoch, 1) - 1) * total + current
+        progress = 76 + round(22 * (current / total))
+    detail = f"{label.split()[0]} 训练 · 第 {shown_epoch} 轮 · {current}/{total} 步 · 累计 {global_step} 步"
+    return detail, min(progress, 99)
+
+
 def _run(
     job_id: str,
     label: str,
@@ -170,6 +209,7 @@ def _run(
     cwd: Path,
     env: dict[str, str],
     log_path: Path,
+    on_run_update: Optional[Callable[[str, int], None]] = None,
 ) -> None:
     _check_cancel(job_id)
     _append(log_path, f"\n=== {label} ===\n$ {' '.join(command)}")
@@ -186,11 +226,17 @@ def _run(
         )
         with _LOCK:
             _CURRENT[job_id] = proc
+        last_detail = ""
         while proc.poll() is None:
             if job_id in _CANCEL:
                 request_cancel(job_id)
                 raise TrainingCancelled()
-            time.sleep(0.25)
+            if on_run_update and label.startswith(("S1", "S2")):
+                stats = _training_stats(log_path, label)
+                if stats and stats[0] != last_detail:
+                    last_detail = stats[0]
+                    on_run_update(stats[0], stats[1])
+            time.sleep(0.5)
         if job_id in _CANCEL:
             raise TrainingCancelled()
         if proc.returncode != 0:
@@ -423,7 +469,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
             oom_retries = 0
             while True:
                 try:
-                    _run(job_id, "S1 train", _python_command(gpt / "s1_train.py", ENGINE) + ["-c", str(s1_config)], gpt, env, log_path)
+                    _run(job_id, "S1 train", _python_command(gpt / "s1_train.py", ENGINE) + ["-c", str(s1_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s1", phase="s1", progress=progress, detail=detail))
                     break
                 except RuntimeError:
                     if batch <= 1 or oom_retries >= 3 or not _log_has_oom(log_path):
@@ -437,14 +483,14 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         on_update(job_id, stage="s2", phase="s2", progress=76, detail="S2 训练 · 手动停止")
         s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
         try:
-            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path)
+            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail))
         except RuntimeError:
             if not _log_has_oom(log_path):
                 raise
             _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
             on_update(job_id, stage="s2", progress=76, detail="S2 OOM 自愈 · segment=10240")
             s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
-            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path)
+            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail))
 
         s1_model = _newest(exp_dir / "logs_s1", f"{exp_dir.name}-e{s1_epochs}.ckpt") or _newest(exp_dir / "logs_s1", "*.ckpt")
         s2_model = (
