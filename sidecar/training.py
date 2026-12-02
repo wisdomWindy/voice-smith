@@ -202,6 +202,30 @@ def _training_stats(log_path: Path, label: str) -> Optional[tuple[str, int]]:
     return detail, min(progress, 99)
 
 
+def _prune_s2_checkpoints(s2_dir: Path) -> None:
+    """Keep only the newest optimizer checkpoint and two final weights."""
+    try:
+        g_files = sorted(s2_dir.glob("G_*.pth"), key=lambda item: item.stat().st_mtime)
+        for old in g_files[:-1]:
+            old.unlink(missing_ok=True)
+        finals = sorted(
+            (item for item in s2_dir.glob("*_e*_s*.pth") if item.is_file()),
+            key=lambda item: item.stat().st_mtime,
+        )
+        for old in finals[:-2]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def prune_all_checkpoints() -> None:
+    if MODELS_ROOT is None or not MODELS_ROOT.is_dir():
+        return
+    for experiment in MODELS_ROOT.iterdir():
+        if experiment.is_dir():
+            _prune_s2_checkpoints(experiment / "logs_s2_v5turbo")
+
+
 def _run(
     job_id: str,
     label: str,
@@ -210,6 +234,7 @@ def _run(
     env: dict[str, str],
     log_path: Path,
     on_run_update: Optional[Callable[[str, int], None]] = None,
+    prune_dir: Optional[Path] = None,
 ) -> None:
     _check_cancel(job_id)
     _append(log_path, f"\n=== {label} ===\n$ {' '.join(command)}")
@@ -230,10 +255,14 @@ def _run(
         with _LOCK:
             _CURRENT[job_id] = proc
         last_detail = ""
+        last_prune = 0.0
         while proc.poll() is None:
             if job_id in _CANCEL:
                 request_cancel(job_id)
                 raise TrainingCancelled()
+            if prune_dir is not None and time.time() - last_prune > 2:
+                last_prune = time.time()
+                _prune_s2_checkpoints(prune_dir)
             if on_run_update and label.startswith(("S1", "S2")):
                 stats = _training_stats(log_path, label)
                 if stats and stats[0] != last_detail:
@@ -344,7 +373,7 @@ def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers
             "grad_ckpt": True,
             "gpu_numbers": "0",
             "save_every_epoch": 1,
-            "if_save_latest": 0,
+            "if_save_latest": 1,
             "if_save_every_weights": True,
             "pretrained_s2G": str(
                 _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v5-pretrained" / "s2Gv5turbo.pth"
@@ -406,6 +435,9 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
     override = str(spec.get("exp_dir") or "").strip()
     exp_dir = Path(override) if override else (MODELS_ROOT or ROOT) / f"{exp_name}_{job_id[-6:]}"
     exp_dir.mkdir(parents=True, exist_ok=True)
+    free_bytes = shutil.disk_usage(str(exp_dir)).free
+    if free_bytes < 8 * 1024**3:
+        raise RuntimeError(f"磁盘剩余空间不足（{free_bytes / 1024**3:.1f}GB），请先清理旧检查点再训练")
     # Persist the experiment directory immediately: a pause/failure still needs
     # it to find the checkpoints when the user continues training.
     on_update(job_id, output_dir=str(exp_dir), detail="继续训练" if resume else "准备训练")
@@ -513,14 +545,14 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
         on_update(job_id, stage="s2", phase="s2", progress=76, detail="S2 训练 · 手动停止")
         s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
         try:
-            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail))
+            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v5turbo")
         except RuntimeError:
             if not _log_has_oom(log_path):
                 raise
             _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
             on_update(job_id, stage="s2", progress=76, detail="S2 OOM 自愈 · segment=10240")
             s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
-            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail))
+            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v5turbo")
 
         s1_model = _newest(exp_dir / "logs_s1", f"{exp_dir.name}-e{s1_epochs}.ckpt") or _newest(exp_dir / "logs_s1", "*.ckpt")
         s2_model = (

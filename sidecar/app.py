@@ -136,6 +136,18 @@ def migrate_model_store() -> None:
         conn.commit()
 
 
+def recover_stale_trainings() -> None:
+    """A sidecar restart means no training runner survived; make rows resumable."""
+    with LOCK, closing(connect()) as conn:
+        conn.execute(
+            "UPDATE trainings SET status = 'cancelled', stage = 'cancelled', "
+            "detail = '已停止，可继续', finished_at = ? "
+            "WHERE status IN ('queued', 'running', 'cancelling')",
+            (now_iso(),),
+        )
+        conn.commit()
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -1894,6 +1906,8 @@ def main() -> None:
     uvr5_engine.configure(DATA_DIR, engine_root)
     asset_install.configure(DATA_DIR, engine_root)
     migrate_model_store()
+    training_runner.prune_all_checkpoints()
+    recover_stale_trainings()
     task_queue.configure(DB_PATH, {"preprocess": preprocess_task})
     _ensure_synthesis_worker()
 
