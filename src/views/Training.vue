@@ -7,6 +7,9 @@ import { selectedProject } from '../lib/projects'
 
 const engine = useEngineStore()
 const items = ref<Training[]>([])
+const completedNotice = ref(false)
+const completedId = ref(sessionStorage.getItem('voicesmith.completedTraining') || '')
+let completedTimer: number | undefined
 const error = ref('')
 const starting = ref(false)
 const cancelling = ref(false)
@@ -52,6 +55,16 @@ async function load() {
   if (!engine.client) return
   try {
     items.value = await engine.client.trainings()
+    const latest = items.value[0]
+    if (latest?.status === 'succeeded' && latest.id !== completedId.value) {
+      completedId.value = latest.id
+      sessionStorage.setItem('voicesmith.completedTraining', latest.id)
+      completedNotice.value = true
+      if (completedTimer) window.clearTimeout(completedTimer)
+      completedTimer = window.setTimeout(() => {
+        completedNotice.value = false
+      }, 5000)
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
   }
@@ -135,6 +148,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
+  if (completedTimer) window.clearTimeout(completedTimer)
 })
 </script>
 
@@ -206,7 +220,7 @@ onUnmounted(() => {
       <div v-else-if="resumableTraining" class="notice">
         上次停在 {{ resumableTraining.phase === 's2' ? 'S2' : 'S1' }} 阶段。点「继续训练」从最近检查点接着跑；如果停在 S1 且已满意，点「进入 S2」开始音色细节训练。
       </div>
-      <div v-else-if="items[0]?.status === 'succeeded'" class="banner success">
+      <div v-else-if="completedNotice" class="banner success">
         训练已完成，最终模型已加入模型库，可以在「推理」页使用。
       </div>
     </div>
