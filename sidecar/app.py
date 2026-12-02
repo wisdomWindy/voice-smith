@@ -13,6 +13,7 @@ import json
 import math
 import os
 import queue
+import re
 import shutil
 import signal
 import sqlite3
@@ -1320,31 +1321,31 @@ def models() -> dict[str, Any]:
     root = models_root()
     items: list[dict[str, Any]] = []
     if root.exists():
-        for path in root.rglob("*"):
-            if not path.is_file() or path.suffix.lower() not in {".ckpt", ".pth"}:
+        final_s2 = re.compile(r"^.+_e\d+_s\d+\.pth$")
+        for exp_dir in sorted(root.iterdir()):
+            if not exp_dir.is_dir():
                 continue
-            if "ckpt" in path.parts and path.suffix.lower() == ".ckpt":
-                kind = "s1-checkpoint"
-            elif path.suffix.lower() == ".ckpt":
-                kind = "s1"
-            elif path.name.startswith("G_"):
-                kind = "s2-g"
-            elif path.name.startswith("D_"):
-                kind = "s2-d"
-            else:
-                kind = "s2"
-            stat = path.stat()
-            items.append(
-                {
-                    "id": path.relative_to(DATA_DIR.parent).as_posix(),
-                    "name": path.name,
-                    "experiment": path.relative_to(root).parts[0] if path.relative_to(root).parts else "",
-                    "kind": kind,
-                    "size": stat.st_size,
-                    "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
-                    "path": str(path),
-                }
-            )
+            s2_dir = exp_dir / "logs_s2_v5turbo"
+            s1_dir = exp_dir / "logs_s1"
+            if not s1_dir.is_dir() or not any(s1_dir.rglob("*.ckpt")):
+                continue
+            if not s2_dir.is_dir():
+                continue
+            for path in sorted(s2_dir.glob("*.pth")):
+                if not final_s2.match(path.name):
+                    continue
+                stat = path.stat()
+                items.append(
+                    {
+                        "id": path.relative_to(DATA_DIR.parent).as_posix(),
+                        "name": path.name,
+                        "experiment": exp_dir.name,
+                        "kind": "s2-final",
+                        "size": stat.st_size,
+                        "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                        "path": str(path),
+                    }
+                )
     items.sort(key=lambda item: item["modified_at"], reverse=True)
     return {"items": items}
 

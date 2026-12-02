@@ -92,7 +92,7 @@ watch(
       <div class="card-head">
         <div>
           <h2>训练产出模型</h2>
-          <p class="muted small">训练产出的 S1/S2 权重；删除前确认没有被音色引用。</p>
+          <p class="muted small">只显示已完成 S1 和 S2 两个阶段的最终模型；S1 中断或只完成部分阶段的检查点不会出现在这里。</p>
         </div>
         <div class="row gap">
           <button v-if="sel.checked.value.length" class="button danger small" @click="batchRemove">

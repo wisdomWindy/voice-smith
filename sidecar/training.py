@@ -213,6 +213,9 @@ def _run(
 ) -> None:
     _check_cancel(job_id)
     _append(log_path, f"\n=== {label} ===\n$ {' '.join(command)}")
+    # PyTorch 2.6 defaults weights_only=True; upstream checkpoints store Path
+    # objects in their hyper-parameters, so resuming must opt out explicitly.
+    env.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
     log_file = log_path.open("a", encoding="utf-8")
     try:
         proc = subprocess.Popen(
