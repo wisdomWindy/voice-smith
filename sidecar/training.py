@@ -220,7 +220,7 @@ def _prune_s2_checkpoints(s2_dir: Path) -> None:
             (item for item in s2_dir.glob("*_e*_s*.pth") if item.is_file()),
             key=lambda item: item.stat().st_mtime,
         )
-        for old in finals[:-2]:
+        for old in finals[:-1]:
             old.unlink(missing_ok=True)
     except OSError:
         pass

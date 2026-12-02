@@ -1380,21 +1380,26 @@ def models() -> dict[str, Any]:
                 continue
             if not s2_dir.is_dir():
                 continue
-            for path in sorted(s2_dir.glob("*.pth")):
-                if not final_s2.match(path.name):
-                    continue
-                stat = path.stat()
-                items.append(
-                    {
-                        "id": path.relative_to(DATA_DIR.parent).as_posix(),
-                        "name": path.name,
-                        "experiment": exp_dir.name,
-                        "kind": "s2-final",
-                        "size": stat.st_size,
-                        "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
-                        "path": str(path),
-                    }
-                )
+            candidates = [
+                path
+                for path in s2_dir.glob("*.pth")
+                if final_s2.match(path.name)
+            ]
+            if not candidates:
+                continue
+            path = max(candidates, key=lambda item: item.stat().st_mtime)
+            stat = path.stat()
+            items.append(
+                {
+                    "id": path.relative_to(DATA_DIR.parent).as_posix(),
+                    "name": path.name,
+                    "experiment": exp_dir.name,
+                    "kind": "s2-final",
+                    "size": stat.st_size,
+                    "modified_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                    "path": str(path),
+                }
+            )
     items.sort(key=lambda item: item["modified_at"], reverse=True)
     return {"items": items}
 
