@@ -146,7 +146,7 @@ def main() -> int:
                 "top_k": 15,
                 "top_p": 1.0,
                 "temperature": 1.0,
-                "text_split_method": "cut5",
+                "text_split_method": req.get("text_split_method") or "cut1",
                 "batch_size": 1,
                 "speed_factor": float(req.get("speed", 1.0)),
                 "seed": int(req.get("seed", -1)),

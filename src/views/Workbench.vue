@@ -13,6 +13,7 @@ const emotionId = ref('')
 const speed = ref(1)
 const volume = ref(80)
 const sampleSteps = ref(32)
+const textSplit = ref('cut1')
 const previewUrl = ref('')
 const audio = ref<HTMLAudioElement | null>(null)
 const job = ref<Job | null>(null)
@@ -108,6 +109,7 @@ async function preview() {
       volume: volume.value,
       emotion_id: emotionId.value || undefined,
       sample_steps: sampleSteps.value,
+      text_split_method: textSplit.value,
     })
     revoke(previewUrl.value)
     previewUrl.value = URL.createObjectURL(blob)
@@ -148,7 +150,7 @@ async function submit() {
     const created = await engine.client.createSynthesis(
       text.value.trim(),
       voiceId.value,
-      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value },
+      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value, text_split_method: textSplit.value },
       crypto.randomUUID(),
       selectedProject.value?.path || '',
     )
@@ -182,7 +184,7 @@ async function submitBatch() {
     const created = await engine.client.createBatch(
       batchLines.value,
       voiceId.value,
-      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value },
+      { speed: speed.value, volume: volume.value, emotion_id: emotionId.value || undefined, sample_steps: sampleSteps.value, text_split_method: textSplit.value },
       crypto.randomUUID(),
       selectedProject.value?.path || '',
     )
@@ -282,6 +284,16 @@ onBeforeUnmount(() => {
             <span>采样步数 {{ sampleSteps }}</span>
             <input v-model.number="sampleSteps" class="range" type="range" min="2" max="32" step="2" />
             <small class="field-hint">V4 原生 32 步；步数越高越慢，可适当降低以加快生成。</small>
+          </label>
+          <label class="field">
+            <span>文本切分</span>
+            <select v-model="textSplit" class="input">
+              <option value="cut1">每四句（推荐，停顿自然）</option>
+              <option value="cut0">不切分（短文本）</option>
+              <option value="cut2">每 50 字</option>
+              <option value="cut5">按每个标点（停顿较多）</option>
+            </select>
+            <small class="field-hint">按逗号逐句切分会造成标点处断音不自然；推荐 cut1。</small>
           </label>
         </div>
 
