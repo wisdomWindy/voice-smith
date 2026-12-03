@@ -28,12 +28,6 @@ async function load() {
   }
 }
 
-async function cancelTraining(item: Training) {
-  if (!engine.client) return
-  await engine.client.cancelTraining(item.id)
-  await load()
-}
-
 async function retryTraining(item: Training) {
   if (!engine.client) return
   error.value = ''
@@ -102,6 +96,23 @@ function percent(value: number | undefined): number {
 
 function isActive(status: string) {
   return ['queued', 'running', 'cancelling'].includes(status)
+}
+
+function trainingStageLabel(stage: string) {
+  const labels: Record<string, string> = {
+    s1: 'GPT 阶段',
+    s2: 'SoVITS 阶段',
+    done: '完成',
+    queued: '排队',
+    validate: '校验数据',
+    text: '文本特征',
+    hubert: '音频特征',
+    sv: '说话人向量',
+    semantic: '语义 Token',
+    cancelled: '已停止',
+    failed: '失败',
+  }
+  return labels[stage] || stage
 }
 
 async function cancelTask(item: TaskInfo) {
@@ -290,11 +301,10 @@ onUnmounted(() => {
           <tbody>
             <tr v-for="item in trainings" :key="item.id">
               <td class="check-col"><input type="checkbox" :checked="trainingSel.has(item.id)" @change="trainingSel.toggle(item.id)" /></td>
-              <td>{{ item.exp_name }}</td><td>{{ item.status }}</td><td>{{ item.stage }}</td>
+              <td>{{ item.exp_name }}</td><td>{{ item.status }}</td><td>{{ trainingStageLabel(item.stage) }}</td>
               <td><div class="progress-cell"><div class="progress"><div class="progress-bar" :style="{ width: `${percent(item.progress)}%` }"></div></div><span class="muted small">{{ percent(item.progress) }}%</span></div></td>
               <td class="cell-wrap">{{ item.detail || '—' }}</td>
               <td class="row gap">
-                <button v-if="isActive(item.status)" class="button ghost small" @click="cancelTraining(item)">取消</button>
                 <button v-if="!isActive(item.status)" class="button danger small" @click="deleteTraining(item)">删除</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status) && item.output_dir" class="button ghost small" @click="resumeTraining(item)">继续</button>
                 <button v-if="['failed', 'cancelled'].includes(item.status)" class="button ghost small" @click="retryTraining(item)">重试</button>

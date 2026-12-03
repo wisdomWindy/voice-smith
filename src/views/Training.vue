@@ -12,9 +12,10 @@ const completedId = ref(sessionStorage.getItem('voicesmith.completedTraining') |
 let completedTimer: number | undefined
 const error = ref('')
 const starting = ref(false)
-const cancelling = ref(false)
 const selectedDatasetId = ref('')
 const expName = ref('my_voice')
+const s1Epochs = ref(15)
+const s2Epochs = ref(4)
 const batchSize = ref(2)
 const dataWorkers = ref(2)
 const force = ref(false)
@@ -41,13 +42,14 @@ const resumableTraining = computed(() => {
   )
 })
 const primaryLabel = computed(() => {
-  if (activeTraining.value) return cancelling.value ? '停止中…' : '停止训练'
+  if (activeTraining.value) return '训练中…'
   if (resumableTraining.value) return starting.value ? '继续中…' : '继续训练'
   return starting.value ? '启动中…' : '开始训练'
 })
 const primaryDisabled = computed(() => {
-  if (starting.value || cancelling.value) return true
-  if (activeTraining.value || resumableTraining.value) return false
+  if (starting.value) return true
+  if (activeTraining.value) return true
+  if (resumableTraining.value) return false
   return !canStart.value
 })
 
@@ -78,6 +80,8 @@ async function start() {
     await engine.client.createTraining({
       dataset_list: selectedDataset.value.listPath,
       exp_name: expName.value.trim() || 'my_voice',
+      s1_epochs: s1Epochs.value,
+      s2_epochs: s2Epochs.value,
       batch_size: batchSize.value,
       num_workers: dataWorkers.value,
       force: force.value,
@@ -88,21 +92,6 @@ async function start() {
     error.value = err instanceof Error ? err.message : String(err)
   } finally {
     starting.value = false
-  }
-}
-
-async function stop() {
-  const active = activeTraining.value
-  if (!engine.client || !active || cancelling.value) return
-  cancelling.value = true
-  error.value = ''
-  try {
-    await engine.client.cancelTraining(active.id)
-    await load()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
-  } finally {
-    cancelling.value = false
   }
 }
 
@@ -121,12 +110,8 @@ async function resume(stage = '') {
   }
 }
 
-async function enterS2() {
-  await resume('s2')
-}
-
 async function primaryAction() {
-  if (activeTraining.value) return stop()
+  if (activeTraining.value) return
   if (resumableTraining.value) return resume()
   return start()
 }
@@ -182,6 +167,16 @@ onUnmounted(() => {
           <input v-model.number="batchSize" class="input" type="number" min="1" max="8" />
           <small class="field-hint">每步送入的切片数。显存 6GB 建议 1–2，12GB 可 2–4；显存不足会自动减半重试。</small>
         </label>
+        <label class="field">
+          <span>SoVITS 阶段训练轮数</span>
+          <input v-model.number="s2Epochs" class="input" type="number" min="1" max="1000" />
+          <small class="field-hint">SoVITS 阶段达到该轮数后自动停止，进入 GPT 阶段。</small>
+        </label>
+        <label class="field">
+          <span>GPT 阶段训练轮数</span>
+          <input v-model.number="s1Epochs" class="input" type="number" min="1" max="1000" />
+          <small class="field-hint">GPT 阶段达到该轮数后自动完成，模型加入模型库。</small>
+        </label>
         <label class="field" style="grid-column: span 2">
           <span>DataLoader 进程数：{{ dataWorkers }}</span>
           <input v-model.number="dataWorkers" type="range" min="1" max="8" step="1" :disabled="!!busy" style="width:100%" />
@@ -194,23 +189,15 @@ onUnmounted(() => {
         </label>
       </div>
       <p class="muted small">
-        训练不会按固定轮数自动停止：点「停止训练」结束当前阶段。S1 满意后停止，再点「进入 S2」开始音色细节训练；**S2 是最后阶段，停止 S2 即完成训练**，最终模型会加入模型库。
+        训练顺序与 WebUI 一致：先 SoVITS 阶段，再 GPT 阶段。每个阶段达到设定轮数后自动进入下一阶段，GPT 阶段完成后最终模型加入模型库；不需要手动停止。
       </p>
       <div class="row gap" style="margin-top:14px">
         <button class="button primary" :disabled="primaryDisabled" @click="primaryAction">{{ primaryLabel }}</button>
-        <button
-          v-if="resumableTraining && resumableTraining.phase === 's1'"
-          class="button ghost"
-          :disabled="starting || cancelling"
-          @click="enterS2"
-        >
-          进入 S2
-        </button>
-        <button v-if="resumableTraining" class="button ghost" :disabled="starting || cancelling" @click="start">重新开始</button>
+        <button v-if="resumableTraining" class="button ghost" :disabled="starting" @click="start">重新开始</button>
       </div>
       <div v-if="activeTraining" class="job-block">
         <div class="row space-between">
-          <span>{{ activeTraining.stage }} · {{ activeTraining.detail || '训练中' }}</span>
+          <span>{{ activeTraining.detail || '训练中' }}</span>
           <strong>{{ Math.min(100, activeTraining.progress) }}%</strong>
         </div>
         <div class="progress">
@@ -218,7 +205,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else-if="resumableTraining" class="notice">
-        上次停在 {{ resumableTraining.phase === 's2' ? 'S2' : 'S1' }} 阶段。点「继续训练」从最近检查点接着跑；如果停在 S1 且已满意，点「进入 S2」开始音色细节训练。
+        上次训练已停止。点「继续训练」会从最近检查点继续；已经完成或达到轮数的阶段会快速跳过，不会改变已训练好的权重。
       </div>
       <div v-else-if="completedNotice" class="banner success">
         训练已完成，最终模型已加入模型库，可以在「推理」页使用。

@@ -852,8 +852,8 @@ class AssetInstallRequest(BaseModel):
 class TrainingRequest(BaseModel):
     dataset_list: str
     exp_name: str = Field(default="my_voice", min_length=1, max_length=40)
-    s1_epochs: int = Field(default=100000, ge=1, le=100000)
-    s2_epochs: int = Field(default=100000, ge=1, le=100000)
+    s1_epochs: int = Field(default=15, ge=1, le=100000)
+    s2_epochs: int = Field(default=4, ge=1, le=100000)
     batch_size: int = Field(default=2, ge=1, le=8)
     num_workers: int = Field(default=2, ge=1, le=8)
     force: bool = False
@@ -1372,7 +1372,7 @@ def models() -> dict[str, Any]:
     root = models_root()
     items: list[dict[str, Any]] = []
     if root.exists():
-        final_s2 = re.compile(r"^.+_e\d+_s\d+\.pth$")
+        final_s2 = re.compile(r"^.+_e\d+_s\d+(?:_l\d+)?\.pth$")
         for exp_dir in sorted(root.iterdir()):
             if not exp_dir.is_dir():
                 continue
@@ -1487,7 +1487,7 @@ def training_resume(training_id: str, stage: str = Query(default="")) -> dict[st
         raise HTTPException(status_code=409, detail="找不到上次训练的检查点，请重新开始")
     checkpoints = list((Path(exp_dir) / "logs_s1" / "ckpt").glob("*.ckpt")) + list(
         (Path(exp_dir) / "logs_s2_v4").glob("G_*.pth")
-    )
+    ) + list((Path(exp_dir) / "logs_s2_v4_lora_32").glob("G_*.pth"))
     if not checkpoints:
         raise HTTPException(status_code=409, detail="没有可继续的检查点（训练可能还没保存进度）")
     try:
@@ -1503,10 +1503,6 @@ def training_resume(training_id: str, stage: str = Query(default="")) -> dict[st
     spec.setdefault("force", False)
     spec["exp_dir"] = exp_dir
     spec["resume"] = True
-    target_stage = stage if stage in {"s1", "s2"} else str(record.get("phase") or "s1")
-    if target_stage == "s2" and not any((Path(exp_dir) / "logs_s1").rglob("*.ckpt")):
-        raise HTTPException(status_code=409, detail="没有可复用的 S1 检查点，请先训练 S1")
-    spec["start_stage"] = target_stage
     update_training(training_id, status="queued", stage="queued", progress=0, detail="继续训练", finished_at=None)
     threading.Thread(
         target=training_runner.run_training,

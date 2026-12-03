@@ -201,21 +201,24 @@ def _training_stats(log_path: Path, label: str) -> Optional[tuple[str, int]]:
     if label.startswith("S1"):
         shown_epoch = epoch + 1
         global_step = epoch * total + current
-        progress = 58 + round(18 * (current / total))
+        progress = 75 + round(20 * (current / total))
     else:
         shown_epoch = epoch or 1
         global_step = (max(epoch, 1) - 1) * total + current
-        progress = 76 + round(22 * (current / total))
-    detail = f"{label.split()[0]} 训练 · 第 {shown_epoch} 轮 · {current}/{total} 步 · 累计 {global_step} 步"
+        progress = 55 + round(20 * (current / total))
+    stage_label = "GPT" if label.startswith("S1") else "SoVITS"
+    detail = f"{stage_label} 阶段 · 第 {shown_epoch} 轮 · {current}/{total} 步 · 累计 {global_step} 步"
     return detail, min(progress, 99)
 
 
 def _prune_s2_checkpoints(s2_dir: Path) -> None:
-    """Keep only the newest optimizer checkpoint and two final weights."""
+    """Keep only the newest optimizer checkpoint and one final weight."""
     try:
-        g_files = sorted(s2_dir.glob("G_*.pth"), key=lambda item: item.stat().st_mtime)
-        for old in g_files[:-1]:
-            old.unlink(missing_ok=True)
+        dirs = [s2_dir, s2_dir.with_name(s2_dir.name + "_lora_32")]
+        for folder in dirs:
+            g_files = sorted(folder.glob("G_*.pth"), key=lambda item: item.stat().st_mtime)
+            for old in g_files[:-1]:
+                old.unlink(missing_ok=True)
         finals = sorted(
             (item for item in s2_dir.glob("*_e*_s*.pth") if item.is_file()),
             key=lambda item: item.stat().st_mtime,
@@ -383,6 +386,7 @@ def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers
             "save_every_epoch": 1,
             "if_save_latest": 1,
             "if_save_every_weights": True,
+            "lora_rank": 32,
             "pretrained_s2G": str(
                 _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v4-pretrained" / "s2Gv4.pth"
             ),
@@ -522,19 +526,26 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
 
             shutil.copy2(exp_dir / "2-name2text-0.txt", exp_dir / "2-name2text.txt")
 
-        s1_epochs = max(1, min(int(spec.get("s1_epochs", 100000)), 100000))
-        s2_epochs = max(1, min(int(spec.get("s2_epochs", 100000)), 100000))
+        s1_epochs = max(1, min(int(spec.get("s1_epochs", 15)), 100000))
+        s2_epochs = max(1, min(int(spec.get("s2_epochs", 4)), 100000))
         batch = max(1, min(int(spec.get("batch_size", 2)), 8))
         num_workers = max(1, min(int(spec.get("num_workers", 2)), 8))
-        skip_s1 = str(spec.get("start_stage") or "") == "s2"
+        def run_s2() -> None:
+            on_update(job_id, stage="s2", phase="s2", progress=55, detail="SoVITS 阶段训练")
+            s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
+            try:
+                _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3_lora.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
+            except RuntimeError:
+                if not _log_has_oom(log_path):
+                    raise
+                _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
+                on_update(job_id, stage="s2", phase="s2", progress=55, detail="SoVITS 阶段 OOM 自愈 · segment=10240")
+                s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
+                _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3_lora.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
 
-        if skip_s1:
-            on_update(job_id, stage="s1", phase="s1", progress=58, detail="复用 S1 检查点")
-            if not any((exp_dir / "logs_s1").rglob("*.ckpt")):
-                raise RuntimeError("没有可复用的 S1 检查点，请先训练 S1")
-            _append(log_path, "=== skip S1, reuse existing checkpoint ===")
-        else:
-            on_update(job_id, stage="s1", phase="s1", progress=58, detail="S1 训练 · 手动停止")
+        def run_s1() -> None:
+            nonlocal batch
+            on_update(job_id, stage="s1", phase="s1", progress=75, detail="GPT 阶段训练")
             s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
             oom_retries = 0
             while True:
@@ -547,20 +558,12 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
                     batch = max(1, batch // 2)
                     oom_retries += 1
                     _append(log_path, f"=== S1 OOM detected; retry {oom_retries} with batch={batch} ===")
-                    on_update(job_id, stage="s1", phase="s1", progress=58, detail=f"S1 OOM 自愈 · batch={batch}")
+                    on_update(job_id, stage="s1", phase="s1", progress=75, detail=f"GPT 阶段 OOM 自愈 · batch={batch}")
                     s1_config = _write_s1(exp_dir, s1_epochs, batch, num_workers)
 
-        on_update(job_id, stage="s2", phase="s2", progress=76, detail="S2 训练 · 手动停止")
-        s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
-        try:
-            _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
-        except RuntimeError:
-            if not _log_has_oom(log_path):
-                raise
-            _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
-            on_update(job_id, stage="s2", progress=76, detail="S2 OOM 自愈 · segment=10240")
-            s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
-            _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
+        # Match the WebUI order: SoVITS first, then GPT.
+        run_s2()
+        run_s1()
 
         s1_model = _newest(exp_dir / "logs_s1", f"{exp_dir.name}-e{s1_epochs}.ckpt") or _newest(exp_dir / "logs_s1", "*.ckpt")
         s2_model = (
@@ -586,7 +589,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
                 job_id,
                 stage="done",
                 progress=100,
-                detail="训练完成（S2 已停止）",
+                detail="训练完成",
                 output_dir=str(exp_dir),
                 s1_model=str(stopped_s1),
                 s2_model=str(stopped_s2),
