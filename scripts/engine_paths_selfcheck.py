@@ -36,8 +36,8 @@ def make_assets(assets: Path) -> None:
     weights = assets / "gpt-sovits"
     files = {
         "GPT_SoVITS/pretrained_models/s1v3.ckpt": b"gpt",
-        "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/s2Gv5turbo.pth": b"sovits",
-        "GPT_SoVITS/pretrained_models/gsv-v5-pretrained/vocoder.pth": b"vocoder",
+        "GPT_SoVITS/pretrained_models/gsv-v4-pretrained/s2Gv4.pth": b"sovits",
+        "GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth": b"vocoder",
         "GPT_SoVITS/pretrained_models/sv/pretrained_eres2netv2w24s4ep4.ckpt": b"sv",
         "GPT_SoVITS/pretrained_models/fast_langdetect/lid.176.bin": b"lang",
         "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large/pytorch_model.bin": b"bert",
