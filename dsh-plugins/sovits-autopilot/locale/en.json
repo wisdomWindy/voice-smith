@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SoVITS Autopilot",
+    "description": "Plan and run V4 SoVITS voice cloning: audio health, hardware feasibility, model discovery, training, inference, and run reports.",
+    "detail": "docs/DETAIL.md"
+  }
+}

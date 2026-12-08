@@ -1,0 +1,14 @@
+- insert:
+    - id: sovits-autopilot
+      name: '@local/sovits-autopilot'
+      config:
+        workspace: ''
+        voiceSmithRoot: 'D:/program/voice-smith/VoiceSmith'
+        ffprobePath: ''
+        ffmpegPath: ''
+        maxTrainingMinutes: 0
+        apiBase: 'http://127.0.0.1:9908'
+        apiToken: ''
+        pollMs: 5000
+        alignmentModelDir: 'D:/program/voice-smith/VoiceSmith/data/assets/wav2vec2-zh'
+        alignmentPythonPath: ''

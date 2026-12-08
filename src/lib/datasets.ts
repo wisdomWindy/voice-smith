@@ -14,12 +14,16 @@ export type DatasetRecord = {
 
 const KEY = 'voicesmith.datasets.v1'
 
+function normalizePath(value: string): string {
+  return value.replace(/^\\\\\?\\/, '')
+}
+
 function normalize(item: Partial<DatasetRecord> & { rawAudio?: string }): DatasetRecord {
-  const rawAudios = item.rawAudios?.length
+  const rawAudios = (item.rawAudios?.length
     ? item.rawAudios
     : item.rawAudio
       ? [item.rawAudio]
-      : []
+      : []).map(normalizePath)
   return {
     id: item.id || `ds_${crypto.randomUUID()}`,
     projectId: item.projectId || '',

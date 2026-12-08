@@ -36,7 +36,7 @@ $required = @(
     'GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large',
     'GPT_SoVITS/pretrained_models/chinese-hubert-base',
     'GPT_SoVITS/pretrained_models/s1v3.ckpt',
-    'GPT_SoVITS/pretrained_models/gsv-v5-pretrained',
+    'GPT_SoVITS/pretrained_models/gsv-v4-pretrained',
     'GPT_SoVITS/pretrained_models/sv',
     'GPT_SoVITS/pretrained_models/fast_langdetect',
     'GPT_SoVITS/text/G2PWModel'
@@ -107,7 +107,7 @@ foreach ($file in $files) {
 }
 $manifest = [ordered]@{
     version = $Version
-    model_version = 'v5turbo'
+    model_version = 'v4'
     created_at = (Get-Date).ToString('yyyy-MM-dd')
     layout = 'gpt-sovits/ + bin/ (weights and tools only; engine source ships with the app)'
     source = $WeightsRoot

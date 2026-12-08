@@ -75,6 +75,10 @@ async function create() {
   rawAudios.value = []
 }
 
+function displayPath(value: string) {
+  return value.replace(/^\\\\\?\\/, '')
+}
+
 function toggle(id: string) {
   checked.value = checked.value.includes(id)
     ? checked.value.filter((item) => item !== id)
@@ -200,7 +204,7 @@ async function confirmDelete() {
               <td class="nowrap">{{ item.status === 'raw' ? '待预处理' : '已预处理' }}</td>
               <td class="audio-list">
                 <div class="muted small">{{ item.rawAudios.length }} 个音频</div>
-                <div v-for="path in item.rawAudios.slice(0, 5)" :key="path" class="audio-path" :title="path">{{ path }}</div>
+                <div v-for="path in item.rawAudios.slice(0, 5)" :key="path" class="audio-path" :title="displayPath(path)">{{ displayPath(path) }}</div>
                 <div v-if="item.rawAudios.length > 5" class="muted tiny">…还有 {{ item.rawAudios.length - 5 }} 个</div>
               </td>
               <td class="row gap">

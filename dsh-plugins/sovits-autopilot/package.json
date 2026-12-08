@@ -1,0 +1,27 @@
+{
+  "name": "@local/sovits-autopilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SoVITS Autopilot: plan V4 voice-cloning pipelines from raw audio.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "scripts",
+    "vendor",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

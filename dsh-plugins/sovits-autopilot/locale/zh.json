@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SoVITS 自动驾驶",
+    "description": "从原始音频生成并执行 V4 SoVITS 声音克隆方案：音频体检、硬件可行性、模型发现、训练、推理和运行报告。",
+    "detail": "docs/DETAIL.md"
+  }
+}

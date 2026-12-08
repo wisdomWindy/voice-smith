@@ -129,7 +129,7 @@ def _log_has_oom(log_path: Path) -> bool:
         text = log_path.read_text(encoding="utf-8", errors="replace")[-8000:].lower()
     except Exception:
         return False
-    return "out of memory" in text or "outofmemoryerror" in text or "cuda error: out of memory" in text
+    return "out of memory" in text or "outofmemoryerror" in text or "cuda error: out of memory" in text or "memory allocation failure" in text
 
 
 # The packaged runtime uses an embedded CPython whose ``._pth`` file disables
@@ -371,7 +371,7 @@ def _write_s1(exp_dir: Path, epochs: int, batch_size: int, num_workers: int = 1)
     return path
 
 
-def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers: int = 1) -> Path:
+def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers: int = 1, lora_rank: int = 32) -> Path:
     assert ENGINE is not None
     base = json.loads((ENGINE / "GPT_SoVITS" / "configs" / "s2.json").read_text(encoding="utf-8"))
     base["train"].update(
@@ -386,7 +386,7 @@ def _write_s2(exp_dir: Path, epochs: int, segment_size: int = 20480, num_workers
             "save_every_epoch": 1,
             "if_save_latest": 1,
             "if_save_every_weights": True,
-            "lora_rank": 32,
+            "lora_rank": int(lora_rank),
             "pretrained_s2G": str(
                 _weights() / "GPT_SoVITS" / "pretrained_models" / "gsv-v4-pretrained" / "s2Gv4.pth"
             ),
@@ -528,11 +528,12 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
 
         s1_epochs = max(1, min(int(spec.get("s1_epochs", 15)), 100000))
         s2_epochs = max(1, min(int(spec.get("s2_epochs", 4)), 100000))
+        lora_rank = max(1, min(int(spec.get("lora_rank", 32)), 256))
         batch = max(1, min(int(spec.get("batch_size", 2)), 8))
         num_workers = max(1, min(int(spec.get("num_workers", 2)), 8))
         def run_s2() -> None:
             on_update(job_id, stage="s2", phase="s2", progress=55, detail="SoVITS 阶段训练")
-            s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers)
+            s2_config = _write_s2(exp_dir, s2_epochs, num_workers=num_workers, lora_rank=lora_rank)
             try:
                 _run(job_id, "S2 train", _python_command(gpt / "s2_train_v3_lora.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
             except RuntimeError:
@@ -540,7 +541,7 @@ def run_training(job_id: str, spec: dict[str, Any], on_update: Callable[..., Non
                     raise
                 _append(log_path, "=== S2 OOM detected; retry with segment_size=10240 ===")
                 on_update(job_id, stage="s2", phase="s2", progress=55, detail="SoVITS 阶段 OOM 自愈 · segment=10240")
-                s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers)
+                s2_config = _write_s2(exp_dir, s2_epochs, segment_size=10240, num_workers=num_workers, lora_rank=lora_rank)
                 _run(job_id, "S2 train (OOM retry)", _python_command(gpt / "s2_train_v3_lora.py", ENGINE) + ["-c", str(s2_config)], gpt, env, log_path, lambda detail, progress: on_update(job_id, stage="s2", phase="s2", progress=progress, detail=detail), exp_dir / "logs_s2_v4")
 
         def run_s1() -> None:

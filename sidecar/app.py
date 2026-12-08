@@ -843,6 +843,9 @@ class DatasetPreprocessRequest(BaseModel):
     language: str = "zh"
     speaker: str = "speaker"
     min_sec: float = 3.0
+    separate: bool = True
+    dereverb: bool = True
+    deecho_agg: int = Field(default=0, ge=0, le=20)
 
 
 class AssetInstallRequest(BaseModel):
@@ -855,6 +858,7 @@ class TrainingRequest(BaseModel):
     exp_name: str = Field(default="my_voice", min_length=1, max_length=40)
     s1_epochs: int = Field(default=15, ge=1, le=100000)
     s2_epochs: int = Field(default=4, ge=1, le=100000)
+    lora_rank: int = Field(default=32, ge=1, le=256)
     batch_size: int = Field(default=2, ge=1, le=8)
     num_workers: int = Field(default=2, ge=1, le=8)
     force: bool = False
@@ -1229,6 +1233,8 @@ def _preprocess_audio(
     project_path: str = "",
     dataset_name: str = "",
     deecho_agg: int = 0,
+    separate: bool = True,
+    dereverb: bool = True,
 ) -> dict[str, Any]:
     project = project_root(project_path)
     dataset_dir: Optional[Path] = None
@@ -1254,7 +1260,7 @@ def _preprocess_audio(
                     progress=round(0.05 + ((i + max(0.0, min(1.0, fraction))) / total) * 0.5, 3),
                 )
 
-            vocal = uvr5_engine.separate(source, progress=chunk_progress, deecho_agg=deecho_agg)
+            vocal = uvr5_engine.separate(source, progress=chunk_progress, deecho_agg=deecho_agg, separate=separate, dereverb=dereverb)
             report(stage=f"切片 {index + 1}/{total}", progress=round(0.55 + (index / total) * 0.05, 3))
             sliced = slice_engine.slice_audio(
                 Path(vocal["vocal_path"]),
@@ -1278,7 +1284,16 @@ def _preprocess_audio(
 @app.post("/api/v1/datasets/preprocess", dependencies=[Depends(require_token)])
 def dataset_preprocess(req: DatasetPreprocessRequest) -> dict[str, Any]:
     """Blocking variant kept for scripts; the UI submits a background task."""
-    return _preprocess_audio(req.audio_paths, req.language, req.speaker, req.min_sec, lambda **_: None)
+    return _preprocess_audio(
+        req.audio_paths,
+        req.language,
+        req.speaker,
+        req.min_sec,
+        lambda **_: None,
+        deecho_agg=req.deecho_agg,
+        separate=req.separate,
+        dereverb=req.dereverb,
+    )
 
 
 class TaskCreateRequest(BaseModel):
@@ -1300,6 +1315,8 @@ def preprocess_task(task_id: str, payload: dict[str, Any], report: Callable[...,
         str(payload.get("project_path") or ""),
         str(payload.get("dataset_name") or ""),
         int(payload.get("deecho_agg") or 0),
+        bool(payload.get("separate", True)),
+        bool(payload.get("dereverb", True)),
     )
 
 
@@ -1348,6 +1365,7 @@ def training_create(req: TrainingRequest) -> dict[str, Any]:
         "exp_name": req.exp_name,
         "s1_epochs": req.s1_epochs,
         "s2_epochs": req.s2_epochs,
+        "lora_rank": req.lora_rank,
         "batch_size": req.batch_size,
         "num_workers": req.num_workers,
         "force": req.force,

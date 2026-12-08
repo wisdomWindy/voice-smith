@@ -1,0 +1,64 @@
+﻿{
+    "request_id":  "sovits-autopilot-plugin",
+    "stage":  "complete",
+    "status":  "completed",
+    "speed_profile":  "S3",
+    "loop":  {
+                 "iteration":  5,
+                 "state":  "complete",
+                 "last_completed_stage":  "review",
+                 "pending_gate":  null,
+                 "reentry_reason":  "manual_reopen"
+             },
+    "approvals":  {
+                      "spec_approved":  true,
+                      "plan_approved":  true
+                  },
+    "module_flow":  {
+                        "execution_mode":  "sequential",
+                        "current_module_id":  null,
+                        "pending_module_ids":  [
+
+                                               ],
+                        "completed_module_ids":  [
+                                                     "M1-plan",
+                                                     "M2-pipeline",
+                                                     "M3-inference",
+                                                     "M4-queue"
+                                                 ],
+                        "modules":  {
+                                        "M1-plan":  {
+                                                        "source":  "docs/requests/sovits-autopilot-plugin/module-runs/M1-plan",
+                                                        "status":  "completed",
+                                                        "approvals":  {
+                                                                          "spec_approved":  true,
+                                                                          "plan_approved":  true
+                                                                      }
+                                                    },
+                                        "M2-pipeline":  {
+                                                            "source":  "docs/requests/sovits-autopilot-plugin/module-runs/M2-pipeline",
+                                                            "status":  "completed",
+                                                            "approvals":  {
+                                                                              "spec_approved":  true,
+                                                                              "plan_approved":  true
+                                                                          }
+                                                        },
+                                        "M3-inference":  {
+                                                             "source":  "docs/requests/sovits-autopilot-plugin/module-runs/M3-inference",
+                                                             "status":  "completed",
+                                                             "approvals":  {
+                                                                               "spec_approved":  true,
+                                                                               "plan_approved":  true
+                                                                           }
+                                                         },
+                                        "M4-queue":  {
+                                                         "source":  "docs/requests/sovits-autopilot-plugin/module-runs/M4-queue",
+                                                         "status":  "completed",
+                                                         "approvals":  {
+                                                                           "spec_approved":  true,
+                                                                           "plan_approved":  true
+                                                                       }
+                                                     }
+                                    }
+                    }
+}

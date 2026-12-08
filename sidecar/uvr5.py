@@ -216,23 +216,34 @@ def _first_audio(folder: Path) -> Optional[Path]:
     return files[0] if files else None
 
 
-def _clean_vocal(source: Path, work: Path, tag: str, deecho_agg: int = 0) -> tuple[Path, Optional[Path]]:
+def _clean_vocal(
+    source: Path,
+    work: Path,
+    tag: str,
+    deecho_agg: int = 0,
+    separate: bool = True,
+    dereverb: bool = True,
+) -> tuple[Path, Optional[Path]]:
     prepared = _prepare_input(source, work / f"{tag}_input.wav")
+    instrumental: Optional[Path] = None
+    if separate:
+        vocal_dir = work / f"{tag}_roformer_vocal"
+        ins_dir = work / f"{tag}_roformer_ins"
+        _load_model("roformer")._path_audio_(str(prepared), str(ins_dir), str(vocal_dir), "wav")
+        vocal = _first_audio(vocal_dir)
+        if vocal is None:
+            raise RuntimeError("Roformer produced no vocal track")
+        instrumental = _first_audio(ins_dir)
+    else:
+        vocal = prepared
 
-    vocal_dir = work / f"{tag}_roformer_vocal"
-    ins_dir = work / f"{tag}_roformer_ins"
-    _load_model("roformer")._path_audio_(str(prepared), str(ins_dir), str(vocal_dir), "wav")
-    vocal = _first_audio(vocal_dir)
-    if vocal is None:
-        raise RuntimeError("Roformer produced no vocal track")
-    instrumental = _first_audio(ins_dir)
-
-    dereverb_vocal = work / f"{tag}_dereverb_vocal"
-    dereverb_other = work / f"{tag}_dereverb_other"
-    _load_model("dereverb")._path_audio_(str(vocal), str(dereverb_other), str(dereverb_vocal), "wav")
-    cleaned = _first_audio(dereverb_vocal)
-    if cleaned is not None:
-        vocal = cleaned
+    if dereverb:
+        dereverb_vocal = work / f"{tag}_dereverb_vocal"
+        dereverb_other = work / f"{tag}_dereverb_other"
+        _load_model("dereverb")._path_audio_(str(vocal), str(dereverb_other), str(dereverb_vocal), "wav")
+        cleaned = _first_audio(dereverb_vocal)
+        if cleaned is not None:
+            vocal = cleaned
 
     if deecho_agg > 0:
         deecho_vocal = work / f"{tag}_deecho_vocal"
@@ -249,6 +260,8 @@ def separate(
     audio_path: Path,
     progress: Optional[Callable[[float], None]] = None,
     deecho_agg: int = 0,
+    separate: bool = True,
+    dereverb: bool = True,
 ) -> dict[str, Any]:
     assert _ROOT is not None
     audio_path = _plain(audio_path.resolve())
@@ -263,7 +276,7 @@ def separate(
     for index, chunk in enumerate(chunks):
         if progress:
             progress(index / max(1, len(chunks)))
-        vocal, instrumental = _clean_vocal(chunk, work, f"chunk_{index:03d}", deecho_agg)
+        vocal, instrumental = _clean_vocal(chunk, work, f"chunk_{index:03d}", deecho_agg, separate=separate, dereverb=dereverb)
         vocals.append(vocal)
         if instrumental is not None:
             instrumentals.append(instrumental)
@@ -289,4 +302,6 @@ def separate(
         "work_dir": str(work),
         "chunks": len(chunks),
         "deecho_agg": int(deecho_agg),
+        "separate": bool(separate),
+        "dereverb": bool(dereverb),
     }
