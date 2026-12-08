@@ -1,6 +1,6 @@
 [package]
 name = "voice-smith"
-version = "0.6.0"
+version = "1.0.0"
 description = "GPT-SoVITS desktop TTS workshop"
 authors = ["voice-smith"]
 edition = "2024"
@@ -18,7 +18,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }

@@ -9,6 +9,8 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
 
+mod window;
+
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -1317,6 +1319,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(EngineState::default())
+        .manage(window::CloseBehaviorState::default())
+        .on_window_event(window::handle_window_event)
         .invoke_handler(tauri::generate_handler![
             get_engine_info,
             restart_engine,
@@ -1330,7 +1334,9 @@ pub fn run() {
             delete_project,
             delete_output,
             open_folder,
-            pick_training_file
+            pick_training_file,
+            window::get_close_behavior,
+            window::set_close_behavior
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1341,6 +1347,8 @@ pub fn run() {
                 info.status = "error".into();
                 info.error = Some(error);
             }
+            window::restore_close_behavior(&handle);
+            window::create_tray(&handle);
             Ok(())
         })
         .build(tauri::generate_context!())

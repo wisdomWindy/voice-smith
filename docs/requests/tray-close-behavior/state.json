@@ -1,0 +1,50 @@
+{
+  "request_id": "tray-close-behavior",
+  "source": {
+    "type": "direct_change",
+    "instruction": "用户可以设置当前软件关闭的行为，默认最小化到任务栏，然后在任务栏双击图标显示软件窗口",
+    "snapshot": "artifacts/prd-snapshot.md",
+    "confirmed_decisions": ["D1", "D2", "D3", "D4", "D5"]
+  },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "prd_snapshot": "artifacts/prd-snapshot.md",
+    "spec": "spec/spec.md",
+    "clarifications": "spec/clarifications.md",
+    "architecture_design": "design/architecture-design.md",
+    "code_context": "artifacts/code-context.md",
+    "plan": "plan/plan.md",
+    "task_board": "plan/task-board.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "verification_evidence": "verification/evidence/commands.md",
+    "verification_screenshot": "verification/evidence/settings-card.png",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "page_design_reason": "仅在现有设置页新增一个分组与一项选择控件，沿用既有 card / 表单结构，不改版式与交互结构",
+    "architecture_design_required": true,
+    "architecture_design_reason": "关闭行为需被 Rust 关闭事件同步读取，涉及持久化位置、状态所有权、前端读写命令边界与默认值回落"
+  },
+  "approvals": {
+    "spec_approved": true,
+    "plan_approved": true
+  },
+  "speed_profile": {
+    "level": "S2 scoped",
+    "reason": "跨 Rust 壳与 Vue 前端，新增系统托盘、窗口关闭事件与轻量设置持久化，存在状态所有权决策；但功能边界单一、无 PRD 拆分",
+    "context_budget": "scoped",
+    "artifact_density": "full"
+  },
+  "module_flow": null,
+  "loop": {
+    "iteration": 9,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "review_blocked"
+  }
+}

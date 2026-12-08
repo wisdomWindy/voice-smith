@@ -2,8 +2,18 @@
 import { onMounted, ref } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import { checkForUpdate, installUpdate, openReleasePage } from '../lib/updater'
+import {
+  DEFAULT_CLOSE_BEHAVIOR,
+  getCloseBehavior,
+  setCloseBehavior,
+  type CloseBehavior,
+} from '../lib/settings'
 
 const engine = useEngineStore()
+const closeBehavior = ref<CloseBehavior>(DEFAULT_CLOSE_BEHAVIOR)
+const isCloseBehaviorLoaded = ref(false)
+const closeBehaviorError = ref('')
+let saveQueue: Promise<void> = Promise.resolve()
 const exporting = ref(false)
 const message = ref('')
 const updateMessage = ref('')
@@ -12,6 +22,39 @@ const updateAvailable = ref(false)
 const updateUrl = ref('')
 const updating = ref(false)
 const updateProgress = ref(0)
+
+function formatErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+async function loadCloseBehavior() {
+  try {
+    closeBehavior.value = await getCloseBehavior()
+  } catch (err) {
+    closeBehaviorError.value = `读取设置失败：${formatErrorMessage(err)}`
+  } finally {
+    isCloseBehaviorLoaded.value = true
+  }
+}
+
+async function persistCloseBehavior(value: CloseBehavior) {
+  try {
+    await setCloseBehavior(value)
+    closeBehaviorError.value = ''
+  } catch (err) {
+    closeBehaviorError.value = `保存失败：${formatErrorMessage(err)}`
+    try {
+      closeBehavior.value = await getCloseBehavior()
+    } catch (readErr) {
+      console.error('VoiceSmith: 重新读取关闭行为失败', readErr)
+    }
+  }
+}
+
+function handleCloseBehaviorChange() {
+  const requested = closeBehavior.value
+  saveQueue = saveQueue.then(() => persistCloseBehavior(requested))
+}
 
 async function checkUpdate() {
   updateMessage.value = '检查中…'
@@ -22,7 +65,7 @@ async function checkUpdate() {
     updateUrl.value = result.downloadUrl ?? ''
     updateMessage.value = result.message
   } catch (err) {
-    updateMessage.value = err instanceof Error ? err.message : String(err)
+    updateMessage.value = formatErrorMessage(err)
   }
 }
 
@@ -32,7 +75,7 @@ async function install() {
       await openReleasePage(updateUrl.value)
       updateMessage.value = '已打开发布页，请下载对应安装包'
     } catch (err) {
-      updateMessage.value = err instanceof Error ? err.message : String(err)
+      updateMessage.value = formatErrorMessage(err)
     }
     return
   }
@@ -46,13 +89,14 @@ async function install() {
     })
     updateMessage.value = '安装完成，正在重启…'
   } catch (err) {
-    updateMessage.value = err instanceof Error ? err.message : String(err)
+    updateMessage.value = formatErrorMessage(err)
     updating.value = false
   }
 }
 
 onMounted(() => {
   void checkUpdate()
+  void loadCloseBehavior()
 })
 
 async function exportDiagnostics() {
@@ -69,7 +113,7 @@ async function exportDiagnostics() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     message.value = '诊断包已导出（不含音频/模型）。'
   } catch (err) {
-    message.value = err instanceof Error ? err.message : String(err)
+    message.value = formatErrorMessage(err)
   } finally {
     exporting.value = false
   }
@@ -117,6 +161,45 @@ async function exportDiagnostics() {
         安全边界：sidecar 只绑定 127.0.0.1，随机端口 + 每次启动 token；前端通过 Tauri
         获取端口/token，不落盘。
       </p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>窗口与关闭</h2>
+          <p class="muted small">选择点击窗口关闭按钮时的行为。</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <span>关闭窗口时</span>
+        <label class="check">
+          <input
+            v-model="closeBehavior"
+            type="radio"
+            name="closeBehavior"
+            value="minimizeToTray"
+            :disabled="!isCloseBehaviorLoaded"
+            @change="handleCloseBehaviorChange"
+          />
+          <span>最小化到托盘</span>
+          <small class="field-hint">窗口隐藏到系统托盘，双击托盘图标可重新打开，任务继续运行。</small>
+        </label>
+        <label class="check">
+          <input
+            v-model="closeBehavior"
+            type="radio"
+            name="closeBehavior"
+            value="quit"
+            :disabled="!isCloseBehaviorLoaded"
+            @change="handleCloseBehaviorChange"
+          />
+          <span>直接退出</span>
+          <small class="field-hint">关闭窗口即退出应用。</small>
+        </label>
+      </div>
+
+      <p v-if="closeBehaviorError" class="banner">{{ closeBehaviorError }}</p>
     </div>
   </section>
 </template>
