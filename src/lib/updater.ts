@@ -80,7 +80,7 @@ export async function installUpdate(onProgress?: (percent: number) => void): Pro
   if (!update) throw new Error('当前已是最新版本')
   let downloaded = 0
   let total = 0
-  await update.downloadAndInstall((event) => {
+  await update.download((event) => {
     if (event.event === 'Started') total = event.data.contentLength ?? 0
     if (event.event === 'Progress') {
       downloaded += event.data.chunkLength
@@ -88,6 +88,12 @@ export async function installUpdate(onProgress?: (percent: number) => void): Pro
     }
     if (event.event === 'Finished' && onProgress) onProgress(100)
   })
+  // The installer replaces the runtime directory; stop the sidecar first so no
+  // process keeps the old files locked. On Windows `install()` then exits the
+  // app and the installer restarts it.
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('stop_engine_for_update')
+  await update.install()
   const { relaunch } = await import('@tauri-apps/plugin-process')
   await relaunch()
 }

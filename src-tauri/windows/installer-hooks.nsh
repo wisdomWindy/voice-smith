@@ -1,12 +1,43 @@
 ; VoiceSmith NSIS installer hooks (Tauri v2 hook macros).
 
-; Updates must never reuse the previous Python runtime or vendored engine
-; sources: the runtime pack carries the sidecar code, so a stale copy can
-; silently keep old behaviour. Remove both before the new files are copied.
-; User data (data/, projects/) is deliberately preserved.
+; Close the app before touching any file. With the default close behaviour the
+; app keeps living in the tray, which locks voice-smith.exe and makes the file
+; copy fail with "Error opening file for writing".
+;
+; The bundled engine (runtime\python.exe) is a child of the app and survives a
+; plain taskkill of the app, so the app also records its pid; stop that tree as
+; well instead of guessing by image name and risking other Python installs.
 !macro NSIS_HOOK_PREINSTALL
+  DetailPrint "VoiceSmith: closing running instances"
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM voice-smith.exe'
+  ExecWait '"$SYSDIR\taskkill.exe" /F /IM voicesmith-engine.exe'
+
+  ClearErrors
+  FileOpen $0 "$INSTDIR\data\engine.pid" r
+  ${IfNot} ${Errors}
+    FileRead $0 $1
+    FileClose $0
+    ${If} $1 != ""
+      DetailPrint "VoiceSmith: stopping the bundled engine"
+      ExecWait '"$SYSDIR\taskkill.exe" /F /T /PID $1'
+    ${EndIf}
+  ${EndIf}
+  Delete "$INSTDIR\data\engine.pid"
+  Sleep 800
+
+  ; Updates must never reuse the previous Python runtime or vendored engine
+  ; sources: the runtime pack carries the sidecar code, so a stale copy can
+  ; silently keep old behaviour. User data (data/, projects/) is preserved.
+  ; If the runtime is still locked, park it instead of leaving stale code.
   DetailPrint "VoiceSmith: removing previous runtime and engine files"
+  RMDir /r "$INSTDIR\runtime.old"
   RMDir /r "$INSTDIR\runtime"
+  ${If} ${FileExists} "$INSTDIR\runtime\python.exe"
+    DetailPrint "VoiceSmith: runtime is still locked, parking it as runtime.old"
+    Rename "$INSTDIR\runtime" "$INSTDIR\runtime.old"
+  ${EndIf}
+  RMDir /r "$INSTDIR\runtime-staging"
+  Delete "$INSTDIR\runtime-*.7z"
   RMDir /r "$INSTDIR\upstream"
 !macroend
 

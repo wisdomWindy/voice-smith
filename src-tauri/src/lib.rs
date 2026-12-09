@@ -225,7 +225,12 @@ fn log_tail(path: &Path, lines: usize) -> String {
         .join("\n")
 }
 
+fn engine_pid_path() -> PathBuf {
+    install_root().join("data").join("engine.pid")
+}
+
 fn stop_engine(state: &EngineState) {
+    let _ = fs::remove_file(engine_pid_path());
     let mut guard = state.child.lock().unwrap();
     if let Some(mut child) = guard.take() {
         #[cfg(target_os = "windows")]
@@ -351,6 +356,13 @@ fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInf
         .spawn()
         .map_err(|e| format!("failed to start sidecar in {}: {e}", working_root.display()))?;
     let pid = child.id();
+    // Recorded so the NSIS installer can stop the engine tree during updates
+    // without guessing which python.exe belongs to VoiceSmith.
+    let pid_path = engine_pid_path();
+    if let Some(parent) = pid_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&pid_path, pid.to_string());
 
     {
         let mut info = state.info.lock().unwrap();
@@ -378,6 +390,14 @@ fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInf
         log_path.display(),
         tail
     ))
+}
+
+/// Stops the engine right before an in-app update spawns the Windows installer.
+/// The installer replaces `runtime`, so a lingering sidecar would keep the
+/// previous sidecar code locked in place.
+#[tauri::command]
+fn stop_engine_for_update(state: State<EngineState>) {
+    stop_engine(state.inner());
 }
 
 #[tauri::command]
@@ -1437,6 +1457,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_engine_info,
             restart_engine,
+            stop_engine_for_update,
             platform_tag,
             runtime_status,
             install_runtime,

@@ -1,0 +1,44 @@
+{
+  "request_id": "update-auto-stop",
+  "source": {
+    "type": "direct_change",
+    "instruction": "软件更新的时候就不能让软件自动停止正在运行的软件吗",
+    "snapshot": "artifacts/prd-snapshot.md",
+    "confirmed_decisions": ["A1", "A2", "A3", "A4"]
+  },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "prd_snapshot": "artifacts/prd-snapshot.md",
+    "spec": "spec/spec.md",
+    "plan": "plan/plan.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "page_design_reason": "无页面结构或交互样式变更",
+    "architecture_design_required": false,
+    "architecture_design_reason": "仅在既有更新链路增加一个命令与安装器清理步骤，不改变模块边界"
+  },
+  "approvals": {
+    "spec_approved": true,
+    "plan_approved": true
+  },
+  "speed_profile": {
+    "level": "S1 local",
+    "reason": "单条更新链路 + 一个安装器脚本，无新业务规则或跨模块边界",
+    "context_budget": "narrow",
+    "artifact_density": "compact"
+  },
+  "module_flow": null,
+  "loop": {
+    "iteration": 3,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "new_request"
+  }
+}

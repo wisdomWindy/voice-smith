@@ -1,6 +1,6 @@
 [package]
 name = "voice-smith"
-version = "1.0.1"
+version = "1.0.2"
 description = "GPT-SoVITS desktop TTS workshop"
 authors = ["voice-smith"]
 edition = "2024"
