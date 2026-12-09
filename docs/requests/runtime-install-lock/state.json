@@ -1,0 +1,49 @@
+{
+  "request_id": "runtime-install-lock",
+  "source": {
+    "type": "bugfix",
+    "user_report": "首次设置安装运行时报「无法清理旧运行时，可能仍被 VoiceSmith 占用；请重启应用后重试: 拒绝访问。 (os error 5)」",
+    "snapshot": "artifacts/bugfix-source.md",
+    "normalized": "artifacts/prd-snapshot.md",
+    "code_context": "artifacts/code-context.md"
+  },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "bugfix_source": "artifacts/bugfix-source.md",
+    "prd_snapshot": "artifacts/prd-snapshot.md",
+    "code_context": "artifacts/code-context.md",
+    "spec": "spec/spec.md",
+    "clarifications": "spec/clarifications.md",
+    "plan": "plan/plan.md",
+    "task_board": "plan/task-board.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "page_design_reason": "缺陷在 Rust 运行时安装链路，前端不变",
+    "architecture_design_required": false,
+    "architecture_design_reason": "修复限定在既有函数的错误处理与进程生命周期，不改变模块边界、所有权或依赖方向"
+  },
+  "approvals": {
+    "spec_approved": true,
+    "plan_approved": true
+  },
+  "speed_profile": {
+    "level": "S2 scoped",
+    "reason": "涉及运行时安装链路多个函数、进程生命周期与 Windows 文件系统语义，需要可复现验证；但边界集中在一个 Rust 模块",
+    "context_budget": "scoped",
+    "artifact_density": "full"
+  },
+  "module_flow": null,
+  "loop": {
+    "iteration": 5,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "new_request"
+  }
+}

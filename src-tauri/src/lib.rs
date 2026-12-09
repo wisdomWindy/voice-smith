@@ -228,6 +228,16 @@ fn log_tail(path: &Path, lines: usize) -> String {
 fn stop_engine(state: &EngineState) {
     let mut guard = state.child.lock().unwrap();
     if let Some(mut child) = guard.take() {
+        #[cfg(target_os = "windows")]
+        {
+            let pid = child.id().to_string();
+            let _ = Command::new("taskkill")
+                .args(["/PID", pid.as_str(), "/T", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
@@ -882,17 +892,107 @@ fn move_dir_contents(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn clear_readonly(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else {
+        return;
+    };
+    if metadata.permissions().readonly() {
+        let mut permissions = metadata.permissions();
+        permissions.set_readonly(false);
+        let _ = fs::set_permissions(path, permissions);
+    }
+    if metadata.is_dir() && !metadata.file_type().is_symlink() {
+        if let Ok(entries) = fs::read_dir(path) {
+            for entry in entries.flatten() {
+                clear_readonly(&entry.path());
+            }
+        }
+    }
+}
+
+/// Removes a tree while reporting the first path that could not be removed.
+fn remove_dir_all_tracked(path: &Path) -> Result<(), (PathBuf, std::io::Error)> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err((path.to_path_buf(), error)),
+    };
+    if metadata.file_type().is_symlink() {
+        let result = if path.is_dir() {
+            fs::remove_dir(path)
+        } else {
+            fs::remove_file(path)
+        };
+        return result.map_err(|error| (path.to_path_buf(), error));
+    }
+    if !metadata.is_dir() {
+        return fs::remove_file(path).map_err(|error| (path.to_path_buf(), error));
+    }
+    for entry in fs::read_dir(path).map_err(|error| (path.to_path_buf(), error))? {
+        let entry = entry.map_err(|error| (path.to_path_buf(), error))?;
+        remove_dir_all_tracked(&entry.path())?;
+    }
+    fs::remove_dir(path).map_err(|error| (path.to_path_buf(), error))
+}
+
+/// Removes a directory, retrying transient Windows locks, and finally parking a
+/// still-locked directory under `<name>.old-<unix>` so the install can proceed.
+fn remove_dir_resilient(path: &Path, label: &str) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut last_error: Option<(PathBuf, std::io::Error)> = None;
+    for attempt in 0..6u64 {
+        if attempt > 0 {
+            clear_readonly(path);
+            std::thread::sleep(std::time::Duration::from_millis(200 * attempt));
+        }
+        match remove_dir_all_tracked(path) {
+            Ok(()) => return Ok(()),
+            Err(failure) => last_error = Some(failure),
+        }
+    }
+    let (blocked, error) = last_error.unwrap_or_else(|| {
+        (
+            path.to_path_buf(),
+            std::io::Error::new(std::io::ErrorKind::Other, "unknown error"),
+        )
+    });
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let name = path
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "runtime".into());
+    let parked = path.with_file_name(format!("{name}.old-{stamp}"));
+    if fs::rename(path, &parked).is_ok() {
+        let cleanup_target = parked.clone();
+        std::thread::spawn(move || {
+            for attempt in 0..5u64 {
+                if attempt > 0 {
+                    clear_readonly(&cleanup_target);
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
+                if remove_dir_all_tracked(&cleanup_target).is_ok() {
+                    return;
+                }
+            }
+            let _ = fs::remove_dir_all(&cleanup_target);
+        });
+        return Ok(());
+    }
+    Err(format!(
+        "{label}清理失败：{} 无法删除（{error}）；如仍有 VoiceSmith 窗口在运行，请全部关闭后重试",
+        blocked.display()
+    ))
+}
+
 /// Base pack layout is `python/` + `sidecar/`. The Python payload is flattened
 /// into <runtime> so the runtime is <runtime>\\python.exe with <runtime>\\sidecar.
 fn remove_runtime_dir(runtime: &Path) -> Result<(), String> {
-    if !runtime.exists() {
-        return Ok(());
-    }
-    fs::remove_dir_all(runtime).map_err(|e| {
-        format!(
-            "无法清理旧运行时，可能仍被 VoiceSmith 占用；请重启应用后重试: {e}"
-        )
-    })
+    remove_dir_resilient(runtime, "旧运行时")
 }
 
 fn install_runtime_base(
@@ -901,7 +1001,7 @@ fn install_runtime_base(
     runtime: &Path,
     staging: &Path,
 ) -> Result<(), String> {
-    let _ = fs::remove_dir_all(staging);
+    remove_dir_resilient(staging, "运行时解压临时目录")?;
     extract_7zr(seven, pack, staging)?;
     let python_dir = staging.join("python");
     let has_python_dir = python_dir.is_dir();
@@ -920,7 +1020,8 @@ fn install_runtime_base(
     } else {
         move_dir_contents(staging, runtime)?;
     }
-    let _ = fs::remove_dir_all(staging);
+    // End-of-run cleanup is best effort: next install cleans staging at start.
+    let _ = remove_dir_resilient(staging, "运行时解压临时目录");
     let python = runtime.join(python_exe_name());
     if !python.exists() {
         return Err(format!("runtime base is missing {}", python.display()));
@@ -959,7 +1060,7 @@ fn install_runtime_deps(
 ) -> Result<(), String> {
     let deps = runtime.join("deps");
     let target = deps.join(kind);
-    let _ = fs::remove_dir_all(&target);
+    remove_dir_resilient(&target, &format!("{kind} 依赖目录"))?;
     fs::create_dir_all(&deps).map_err(|e| e.to_string())?;
     extract_7zr(seven, pack, &deps)?;
     if !target.is_dir() {
@@ -977,12 +1078,13 @@ fn install_legacy_pack(
     runtime: &Path,
     staging: &Path,
 ) -> Result<(), String> {
-    let _ = fs::remove_dir_all(staging);
+    remove_dir_resilient(staging, "运行时解压临时目录")?;
     extract_7zr(seven, pack, staging)?;
     remove_runtime_dir(runtime)?;
     fs::create_dir_all(runtime).map_err(|e| e.to_string())?;
     move_dir_contents(staging, runtime)?;
-    let _ = fs::remove_dir_all(staging);
+    // Best effort: a locked leftover is re-cleaned by the next install.
+    let _ = remove_dir_resilient(staging, "运行时解压临时目录");
     Ok(())
 }
 
@@ -1086,47 +1188,58 @@ fn install_runtime_blocking(
         )?);
     }
 
-    let seven = find_7zr(app).ok_or("7zr.exe not found")?;
     let target = runtime_dir(app);
     let staging = data_dir.join("runtime-staging");
     stop_engine(state);
-    if bundle_install {
-        let base_index = plans
-            .iter()
-            .position(|plan| plan.name == "base")
-            .ok_or("runtime bundle is missing base")?;
-        let core_index = plans
-            .iter()
-            .position(|plan| plan.name == "core")
-            .ok_or("runtime bundle is missing core")?;
-        let torch_index = plans
-            .iter()
-            .position(|plan| plan.name == "torch")
-            .ok_or("runtime bundle is missing torch")?;
-        emit_runtime_progress(app, 94, "Installing runtime base");
-        install_runtime_base(&seven, &packs[base_index], &target, &staging)?;
-        emit_runtime_progress(app, 96, "Installing core dependencies");
-        install_runtime_deps(&seven, &packs[core_index], &target, "core")?;
-        emit_runtime_progress(app, 97, "Installing torch dependencies");
-        install_runtime_deps(&seven, &packs[torch_index], &target, "torch")?;
+    // Any failure after the download must not leave multi-GB packs on disk.
+    let install_result = (|| -> Result<(), String> {
+        let seven = find_7zr(app).ok_or("7zr.exe not found")?;
+        if bundle_install {
+            let base_index = plans
+                .iter()
+                .position(|plan| plan.name == "base")
+                .ok_or("runtime bundle is missing base")?;
+            let core_index = plans
+                .iter()
+                .position(|plan| plan.name == "core")
+                .ok_or("runtime bundle is missing core")?;
+            let torch_index = plans
+                .iter()
+                .position(|plan| plan.name == "torch")
+                .ok_or("runtime bundle is missing torch")?;
+            emit_runtime_progress(app, 94, "Installing runtime base");
+            install_runtime_base(&seven, &packs[base_index], &target, &staging)?;
+            emit_runtime_progress(app, 96, "Installing core dependencies");
+            install_runtime_deps(&seven, &packs[core_index], &target, "core")?;
+            emit_runtime_progress(app, 97, "Installing torch dependencies");
+            install_runtime_deps(&seven, &packs[torch_index], &target, "torch")?;
+            for pack in &packs {
+                let _ = fs::remove_file(pack);
+            }
+            emit_runtime_progress(app, 98, "Installing Python dependencies");
+            let logs_dir = install_root().join("data").join("logs");
+            fs::create_dir_all(&logs_dir).map_err(|e| e.to_string())?;
+            let python = target.join(python_exe_name());
+            run_runtime_bootstrap(&python, &target, &logs_dir.join("bootstrap.log"))?;
+            verify_runtime_imports(&python, &target)?;
+            fs::write(target.join(".voicesmith-runtime"), RUNTIME_REVISION)
+                .map_err(|e| e.to_string())?;
+            emit_runtime_progress(app, 99, "Starting engine");
+        } else {
+            emit_runtime_progress(app, 90, "Extracting runtime");
+            install_legacy_pack(&seven, &packs[0], &target, &staging)?;
+            for pack in &packs {
+                let _ = fs::remove_file(pack);
+            }
+            emit_runtime_progress(app, 99, "Starting engine");
+        }
+        Ok(())
+    })();
+    if let Err(error) = install_result {
         for pack in &packs {
             let _ = fs::remove_file(pack);
         }
-        emit_runtime_progress(app, 98, "Installing Python dependencies");
-        let logs_dir = install_root().join("data").join("logs");
-        fs::create_dir_all(&logs_dir).map_err(|e| e.to_string())?;
-        let python = target.join(python_exe_name());
-        run_runtime_bootstrap(&python, &target, &logs_dir.join("bootstrap.log"))?;
-        verify_runtime_imports(&python, &target)?;
-        fs::write(target.join(".voicesmith-runtime"), RUNTIME_REVISION).map_err(|e| e.to_string())?;
-        emit_runtime_progress(app, 99, "Starting engine");
-    } else {
-        emit_runtime_progress(app, 90, "Extracting runtime");
-        install_legacy_pack(&seven, &packs[0], &target, &staging)?;
-        for pack in &packs {
-            let _ = fs::remove_file(pack);
-        }
-        emit_runtime_progress(app, 99, "Starting engine");
+        return Err(error);
     }
     start_engine(app, state)
 }
@@ -1523,5 +1636,106 @@ mod tests {
         .expect("legacy engine missing");
         assert_eq!(found, install.join("engine").join("GPT-SoVITS"));
         let _ = fs::remove_dir_all(root);
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod cleanup_tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_root(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("voicesmith-cleanup-{label}-{nanos}"));
+        fs::create_dir_all(&dir).expect("create test root");
+        dir
+    }
+
+    #[test]
+    fn missing_directory_is_a_noop() {
+        let dir = unique_root("missing");
+        let target = dir.join("runtime");
+        assert!(remove_dir_resilient(&target, "旧运行时").is_ok());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removes_nested_tree() {
+        let dir = unique_root("nested");
+        let target = dir.join("runtime");
+        fs::create_dir_all(target.join("Lib").join("site-packages")).expect("mkdir");
+        fs::write(target.join("Lib").join("site-packages").join("a.py"), b"x").expect("write");
+        fs::write(target.join("python.exe"), b"x").expect("write");
+        assert!(remove_dir_resilient(&target, "旧运行时").is_ok());
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removes_tree_with_read_only_files() {
+        let dir = unique_root("readonly");
+        let target = dir.join("runtime");
+        fs::create_dir_all(&target).expect("mkdir");
+        let file = target.join("python311.dll");
+        fs::write(&file, b"x").expect("write");
+        let mut permissions = fs::metadata(&file).expect("metadata").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&file, permissions).expect("set readonly");
+        assert!(remove_dir_resilient(&target, "旧运行时").is_ok());
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn locked_file_is_parked_or_reported_with_path() {
+        let dir = unique_root("locked");
+        let target = dir.join("runtime");
+        fs::create_dir_all(&target).expect("mkdir");
+        let file = target.join("python311.dll");
+        fs::write(&file, b"x").expect("write");
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .expect("open exclusive");
+        let result = remove_dir_resilient(&target, "旧运行时");
+        drop(handle);
+        match result {
+            Ok(()) => assert!(
+                !target.exists(),
+                "parked directory must not stay at the original path"
+            ),
+            Err(message) => assert!(
+                message.contains("python311.dll"),
+                "error should name the blocking path: {message}"
+            ),
+        }
+    }
+
+    #[test]
+    fn locked_path_reports_actionable_error() {
+        // A locked *file* cannot be renamed aside either, so this exercises the
+        // final error branch: the message must name the blocking path.
+        let dir = unique_root("locked-file");
+        let target = dir.join("runtime.locked");
+        fs::write(&target, b"x").expect("write");
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&target)
+            .expect("open exclusive");
+        let result = remove_dir_resilient(&target, "旧运行时");
+        drop(handle);
+        let message = result.expect_err("locked file cannot be removed");
+        assert!(
+            message.contains("runtime.locked"),
+            "error should name the blocking path: {message}"
+        );
+        assert!(message.contains("请全部关闭后重试"), "error should stay actionable: {message}");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
