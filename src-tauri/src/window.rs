@@ -106,24 +106,42 @@ pub fn restore_close_behavior(app: &tauri::AppHandle) {
     }
 }
 
-/// 创建常驻托盘图标；双击图标恢复主窗口。创建失败只记录日志。
+/// 创建常驻托盘图标；双击图标恢复主窗口，右键弹出菜单。创建失败只记录日志。
 pub fn create_tray(app: &tauri::AppHandle) {
     let Some(icon) = app.default_window_icon().cloned() else {
         eprintln!("VoiceSmith: 缺少默认窗口图标，托盘未创建");
         return;
     };
-    let result = tauri::tray::TrayIconBuilder::with_id("main-tray")
+    let mut builder = tauri::tray::TrayIconBuilder::with_id("main-tray")
         .icon(icon)
         .tooltip("VoiceSmith")
+        // Keep single left click inert: only the double click restores the window.
+        .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if matches!(event, tauri::tray::TrayIconEvent::DoubleClick { .. }) {
                 show_main_window(tray.app_handle());
             }
         })
-        .build(app);
-    if let Err(error) = result {
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray-show" => show_main_window(app),
+            "tray-quit" => app.exit(0),
+            _ => {}
+        });
+    match tray_menu(app) {
+        Ok(menu) => builder = builder.menu(&menu),
+        Err(error) => eprintln!("VoiceSmith: 创建托盘菜单失败：{error}"),
+    }
+    if let Err(error) = builder.build(app) {
         eprintln!("VoiceSmith: 创建托盘图标失败：{error}");
     }
+}
+
+fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let show = tauri::menu::MenuItemBuilder::with_id("tray-show", "显示主窗口").build(app)?;
+    let quit = tauri::menu::MenuItemBuilder::with_id("tray-quit", "退出").build(app)?;
+    tauri::menu::MenuBuilder::new(app)
+        .items(&[&show, &quit])
+        .build()
 }
 
 fn show_main_window(app: &tauri::AppHandle) {

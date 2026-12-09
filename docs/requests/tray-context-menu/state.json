@@ -1,0 +1,44 @@
+{
+  "request_id": "tray-context-menu",
+  "source": {
+    "type": "direct_change",
+    "instruction": "最小化系统栏之后鼠标右键软件图标需要弹出一个类似红框中的这样的菜单",
+    "snapshot": "artifacts/prd-snapshot.md",
+    "supersedes": "tray-close-behavior D3"
+  },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "prd_snapshot": "artifacts/prd-snapshot.md",
+    "spec": "spec/spec.md",
+    "plan": "plan/plan.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "page_design_reason": "菜单为原生托盘菜单，不涉及页面布局或样式体系",
+    "architecture_design_required": false,
+    "architecture_design_reason": "仅在一个既有函数内挂菜单与事件分发，不改变模块边界或状态拓扑"
+  },
+  "approvals": {
+    "spec_approved": true,
+    "plan_approved": true
+  },
+  "speed_profile": {
+    "level": "S1 local",
+    "reason": "单文件、单函数改动，无新业务规则或跨模块影响",
+    "context_budget": "narrow",
+    "artifact_density": "compact"
+  },
+  "module_flow": null,
+  "loop": {
+    "iteration": 3,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "new_request"
+  }
+}
