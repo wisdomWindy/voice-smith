@@ -1,0 +1,43 @@
+{
+  "request_id": "runtime-channel",
+  "source": {
+    "type": "direct_change",
+    "instruction": "让运行时/权重清单指向一个固定的稳定 tag，不再随应用版本走",
+    "snapshot": "artifacts/prd-snapshot.md"
+  },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "prd_snapshot": "artifacts/prd-snapshot.md",
+    "spec": "spec/spec.md",
+    "plan": "plan/plan.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "page_design_reason": "无页面变更",
+    "architecture_design_required": false,
+    "architecture_design_reason": "仅替换清单来源常量并新增一个发布工作流，不影响模块边界"
+  },
+  "approvals": {
+    "spec_approved": true,
+    "plan_approved": true
+  },
+  "speed_profile": {
+    "level": "S2 scoped",
+    "reason": "涉及发布基础设施与前端常量，需要实跑 CI 与产物验证；但改动面集中在两处",
+    "context_budget": "scoped",
+    "artifact_density": "compact"
+  },
+  "module_flow": null,
+  "loop": {
+    "iteration": 3,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "new_request"
+  }
+}
