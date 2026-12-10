@@ -1,0 +1,83 @@
+name: runtime-channel
+
+# Publishes the runtime + asset manifests to a stable channel release so that
+# deleting an old app release can never break runtime installs for shipped
+# versions. Rerun this whenever the runtime packs change (RUNTIME_REVISION bump).
+on:
+  workflow_dispatch:
+    inputs:
+      source_version:
+        description: 'Version to copy runtime assets from (without v)'
+        required: true
+      channel_tag:
+        description: 'Stable channel tag'
+        required: false
+        default: 'v5-runtime'
+
+permissions:
+  contents: write
+
+env:
+  REPO: ${{ github.repository }}
+  SRC: ${{ inputs.source_version }}
+  TAG: ${{ inputs.channel_tag }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure channel release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" --draft \
+              --title "VoiceSmith Runtime Channel" \
+              --notes "运行时分发固定渠道：runtime-bundle 与各组件清单/分片。由 runtime-channel 工作流更新，请不要删除本 release。"
+          fi
+          echo "channel release: $TAG"
+
+      - name: Download runtime assets from v${{ inputs.source_version }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p channel
+          gh release download "v$SRC" --repo "$REPO" -D channel \
+            --pattern 'runtime-bundle.json' \
+            --pattern 'runtime-*-manifest.json' \
+            --pattern 'runtime-*.part*' \
+            --pattern 'deps-*-manifest.json' \
+            --pattern 'deps-*.part*' \
+            --pattern 'assets-*-manifest.json'
+          ls -lh channel | head -40
+
+      - name: Rewrite manifest URLs to the channel tag
+        run: |
+          python - <<'PY'
+          import glob
+          import os
+
+          src = f"v{os.environ['SRC']}"
+          dst = os.environ['TAG']
+          needle = f"/releases/download/{src}/"
+          repl = f"/releases/download/{dst}/"
+          changed = 0
+          for path in glob.glob('channel/*.json'):
+              text = open(path, encoding='utf-8').read()
+              rewritten = text.replace(needle, repl)
+              if rewritten != text:
+                  open(path, 'w', encoding='utf-8').write(rewritten)
+                  changed += 1
+          print(f"rewrote {changed} manifest file(s): {src} -> {dst}")
+          leftover = [p for p in glob.glob('channel/*.json') if needle in open(p, encoding='utf-8').read()]
+          if leftover:
+              raise SystemExit(f"stale source URLs remain in: {leftover}")
+          PY
+
+      - name: Upload channel assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$TAG" channel/* --repo "$REPO" --clobber
+          gh release edit "$TAG" --repo "$REPO" --draft=false
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets | length' | xargs -I{} echo "channel assets: {}"
