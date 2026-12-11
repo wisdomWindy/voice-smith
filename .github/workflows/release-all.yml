@@ -253,6 +253,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "dry run: release v$VERSION kept as draft, latest.json untouched"
-          gh release view "v$VERSION" --repo "${{ github.repository }}" --json draft,assets \
-            --jq '{draft: .draft, assets: (.assets | length)}'
+          gh release view "v$VERSION" --repo "${{ github.repository }}" --json isDraft,assets \
+            --jq '{draft: .isDraft, assets: (.assets | length)}'
 
