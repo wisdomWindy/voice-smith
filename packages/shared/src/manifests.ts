@@ -1,5 +1,3 @@
-export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'
-
 // Runtime and asset manifests live in a stable channel release instead of the
 // per-version release: deleting an old app release must never break runtime
 // installs for shipped versions. Bump the channel only when the packs change.

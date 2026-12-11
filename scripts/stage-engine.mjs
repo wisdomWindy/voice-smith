@@ -1,6 +1,6 @@
-// Stage the vendored engine source into `src-tauri/resources/upstream` so the
+// Stage the vendored engine source into `apps/desktop/src-tauri/resources/upstream` so the
 // Tauri installer bundles it. Weight directories are *never* copied: they are
-// runtime mounts from `<data>/assets` (see sidecar/engine_paths.py).
+// runtime mounts from `<data>/assets` (see services/sidecar/engine_paths.py).
 //
 // Usage: node scripts/stage-engine.mjs [--check]
 
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = resolve(scriptDir, '..')
 const sourceRoot = join(repoRoot, 'vendor', 'GPT-SoVITS')
-const resourceRoot = join(repoRoot, 'src-tauri', 'resources')
+const resourceRoot = join(repoRoot, 'apps', 'desktop', 'src-tauri', 'resources')
 const targetRoot = join(resourceRoot, 'upstream', 'GPT-SoVITS')
 const checkOnly = process.argv.includes('--check')
 

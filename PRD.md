@@ -485,7 +485,7 @@ CPU：可推理，RTF 明显升高；不可训练。UI 明确标注。
 
 ### 11.2 交互原则
 
-- 主线程只做渲染；所有耗时操作进 sidecar/worker。
+- 主线程只做渲染；所有耗时操作进 services/sidecar/worker。
 - 引擎状态条：启动中/就绪/崩溃重启；端口/token 仅内存；未就绪时禁用合成/训练入口。
 - 长任务可最小化到托盘；关闭窗口行为可配置（默认最小化到托盘，双击托盘图标恢复窗口，也可直接退出），不误杀。
 - 训练/推理满载时 UI 仍可操作；列表虚拟化。
@@ -554,7 +554,7 @@ SQLite + 本地文件（模型/音频/日志）
 ```text
 %LOCALAPPDATA%\VoiceSmith\
   app\                 # Tauri 可执行 + 前端资源
-  sidecar\             # Python sidecar + 运行时
+  services\sidecar\             # Python sidecar + 运行时
   models\              # GPT/SoVITS/Hubert/RMVPE/NSF
   voices\              # 用户音色与版本
   datasets\            # 训练数据与中间产物
@@ -569,7 +569,7 @@ SQLite + 本地文件（模型/音频/日志）
 ### 12.5 启动与 sidecar 生命周期
 
 1. Rust 选空闲端口，生成随机 token。
-2. 启动 `sidecar/python-sidecar.exe --port <p> --token <t> --data-dir <dir>`。
+2. 启动 `services/sidecar/python-sidecar.exe --port <p> --token <t> --data-dir <dir>`。
 3. 轮询 `/health`，就绪后通知前端；UI 显示“引擎启动中”。
 4. 前端通过 `get_engine_info` 拿到端口/token（仅内存，不落盘）。
 5. sidecar 崩溃：Rust 指数退避重启；连续失败弹诊断。
@@ -598,7 +598,7 @@ SQLite + 本地文件（模型/音频/日志）
 |---|---|
 | 性能 | 试听 ≤30s（6GB，50 字）；10s 输入 RTF ≤2.0；800 字后台 ≤3 分钟 |
 | UI 响应 | 训练满载 P95 <200ms；列表虚拟化；不阻塞主线程 |
-| 崩溃隔离 | sidecar/worker 崩溃 UI 存活；引擎自动重启；任务标记 failed 可重试 |
+| 崩溃隔离 | services/sidecar/worker 崩溃 UI 存活；引擎自动重启；任务标记 failed 可重试 |
 | 离线 | 安装后推理/训练可断网；更新检查默认关闭 |
 | 安装体积 | 安装包 ≤3.0GB（含 WebView2 offline，不含模型）；模型另计 |
 | 启动 | UI 可交互 ≤3s；引擎就绪 ≤10s（SSD） |
@@ -703,7 +703,7 @@ data: {"job_id":"job_01JABCDEF","status":"succeeded","audio_uri":"outputs/..."}
 ### 16.1 打包
 
 - 构建顺序：Python sidecar（PyInstaller onedir）→ 前端（Vite build）→ Tauri bundle（NSIS）。
-- sidecar 作为 Tauri resources 打包；Rust 启动 `sidecar/python-sidecar.exe`。
+- sidecar 作为 Tauri resources 打包；Rust 启动 `services/sidecar/python-sidecar.exe`。
 - WebView2：`offlineInstaller`（离线安装）或 `embedBootstrapper`；安装器检测并引导。
 - 校验 torch/CUDA/cuDNN DLL 完整性；缺失则发布门禁阻断。
 - 模型资产不内置：首次运行下载或离线导入；安装包 ≤3.0GB（不含模型）。
@@ -714,7 +714,7 @@ data: {"job_id":"job_01JABCDEF","status":"succeeded","audio_uri":"outputs/..."}
 
 - 干净 Win10/Win11 VM，无 Python/Node/Rust、无 CUDA 工具包；WebView2 由安装器处理。
 - 安装 → 首启 → 引擎就绪 → doctor → 离线导入 → 10s 推理 → 100 步训练冒烟 → 卸载。
-- 强杀 sidecar/worker，验证引擎自动重启与 UI 存活。
+- 强杀 services/sidecar/worker，验证引擎自动重启与 UI 存活。
 - 安装前后文件系统/注册表快照 diff；卸载后残留为 0。
 - 断网跑通推理与训练；更新检查默认关闭。
 
@@ -795,7 +795,7 @@ data: {"job_id":"job_01JABCDEF","status":"succeeded","audio_uri":"outputs/..."}
 | D 预处理 | D1 全链；D2 计数；D3 配置；D4 断点幂等 | 否 |
 | E 训练 | E1 参数推荐；E2 100 步冒烟；E3 长训；E4 断点续训；E5 取消；E6 OOM；E7 模型登记 | E2、E4 |
 | F 推理 | F1 单条；F2 音频质量；F3 RTF；F4 参数；F5 零样本；F6 情绪；F7 批量；F8 可复现 | F1、F3 |
-| G 桌面体验 | G1 UI 延迟；G2 12 错误码；G3 sidecar/worker 崩溃隔离；G4 关闭不误杀；G5 24h 浸泡；G6 中文路径 | G1 |
+| G 桌面体验 | G1 UI 延迟；G2 12 错误码；G3 services/sidecar/worker 崩溃隔离；G4 关闭不误杀；G5 24h 浸泡；G6 中文路径 | G1 |
 | H 打包 | H1 干净机全流程（含 WebView2）；H2 离线全流程；H3 DLL 扫描；H4 卸载干净；H5 体积/启动（≤3GB、UI≤3s）；H6 回滚 | H1、H2、H4 |
 | I 追溯 | I1 矩阵覆盖；I2 verification/review | 否 |
 

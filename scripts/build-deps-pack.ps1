@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('core', 'torch')][string]$Kind,
     [Parameter(Mandatory = $true)][string]$WheelsDir,
     [string]$OutFile = "$PSScriptRoot\..\dist-assets\VoiceSmith-Deps-$Kind.7z",
-    [string]$SevenZip = "$PSScriptRoot\..\sidecar\7zr.exe"
+    [string]$SevenZip = "$PSScriptRoot\..\services\sidecar\7zr.exe"
 )
 $ErrorActionPreference = 'Stop'
 if (!(Test-Path $WheelsDir)) { throw "wheels not found: $WheelsDir" }

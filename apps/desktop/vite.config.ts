@@ -4,7 +4,8 @@ import vue from "@vitejs/plugin-vue";
 import process from "node:process";
 import { readFileSync } from "node:fs";
 const host = process.env.TAURI_DEV_HOST;
-const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
+// Single version source: the workspace root package.json (see scripts/sync-version.mjs).
+const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf-8"));
 
 // https://vite.dev/config/
 export default defineConfig(() => ({

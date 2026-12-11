@@ -59,7 +59,7 @@ scripts\split-release-assets.ps1 -Version 0.3.0
 3. Sidecar 下载 manifest/分卷到 `<data>/asset-pack.7z`，校验 sha256，用 `7zr.exe` 解压。
 4. 按布局导入：`gpt-sovits/` → `<data>/assets/gpt-sovits`，`bin/` → `<data>/assets/bin`；
    旧包（`engine/GPT-SoVITS/`）只导入权重目录与 `runtime/ffmpeg*.exe`。
-5. 调用 `sidecar/engine_paths.py` 建立引擎挂载，校验 `s1v3.ckpt` / `s2Gv5turbo.pth` /
+5. 调用 `services/sidecar/engine_paths.py` 建立引擎挂载，校验 `s1v3.ckpt` / `s2Gv5turbo.pth` /
    `vocoder.pth` 存在，然后重启 sidecar。
 
 ## Verified

@@ -79,20 +79,35 @@ fn make_token() -> String {
     format!("vs_{:x}_{:x}", nanos, std::process::id())
 }
 
-fn project_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+/// Locate the repository root for dev builds.
+///
+/// The crate lives at `apps/desktop/src-tauri` in the monorepo, so the parent of
+/// `CARGO_MANIFEST_DIR` is no longer the repo root. Walk up to the workspace
+/// marker and fall back to three levels up when it is missing (packaged builds).
+fn workspace_root() -> PathBuf {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut current = manifest.as_path();
+    while let Some(parent) = current.parent() {
+        if parent.join("pnpm-workspace.yaml").is_file() {
+            return parent.to_path_buf();
+        }
+        current = parent;
+    }
+    manifest
         .parent()
-        .map(|p| p.to_path_buf())
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn install_root() -> PathBuf {    if cfg!(debug_assertions) {
-        return project_root();
+        return workspace_root();
     }
     std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(|parent| parent.to_path_buf()))
-        .unwrap_or_else(project_root)
+        .unwrap_or_else(workspace_root)
 }
 
 fn runtime_root() -> PathBuf {
@@ -111,7 +126,7 @@ fn resolve_python(root: &PathBuf) -> PathBuf {
             return PathBuf::from(explicit);
         }
     }
-    let venv = root.join("sidecar").join(".venv").join("Scripts").join("python.exe");
+    let venv = root.join("services").join("sidecar").join(".venv").join("Scripts").join("python.exe");
     if venv.exists() {
         return venv;
     }
@@ -134,7 +149,7 @@ fn find_packaged_engine(resource_root: &PathBuf, dev_root: &PathBuf, data_dir: &
     ];
     let mut candidates = candidates.to_vec();
     if cfg!(debug_assertions) {
-        candidates.push(dev_root.join("sidecar").join("voicesmith-engine").join(exe_name));
+        candidates.push(dev_root.join("services").join("sidecar").join("voicesmith-engine").join(exe_name));
     }
     if let Some(exe_dir) = std::env::current_exe().ok().and_then(|path| path.parent().map(|p| p.to_path_buf())) {
         for candidate in [
@@ -254,7 +269,7 @@ fn stop_engine(state: &EngineState) {
 fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInfo, String> {
     stop_engine(state);
 
-    let dev_root = project_root();
+    let dev_root = workspace_root();
     let resource_root = app
         .path()
         .resource_dir()
@@ -282,7 +297,7 @@ fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInf
     } else {
         find_packaged_engine(&resource_root, &dev_root, &install_root())
     };
-    let dev_script = dev_root.join("sidecar").join("app.py");
+    let dev_script = dev_root.join("services").join("sidecar").join("app.py");
     if !embedded_ready && packaged.is_none() && !(cfg!(debug_assertions) && dev_script.exists()) {
         let mut info = state.info.lock().unwrap();
         *info = EngineInfo {
@@ -315,7 +330,7 @@ fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInf
         let root = exe.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| dev_root.clone());
         (root, Command::new(&exe))
     } else {
-        let script = dev_root.join("sidecar").join("app.py");
+        let script = dev_root.join("services").join("sidecar").join("app.py");
         if !script.exists() {
             return Err(format!("sidecar script not found: {}", script.display()));
         }
@@ -1499,9 +1514,20 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn workspace_root_finds_monorepo_root() {
+        let root = workspace_root();
+        assert!(
+            root.join("pnpm-workspace.yaml").is_file(),
+            "workspace root not found: {}",
+            root.display()
+        );
+        assert!(root.join("apps").join("desktop").join("src-tauri").join("Cargo.toml").is_file());
+    }
+
     fn seven_zip() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
+        workspace_root()
+            .join("services")
             .join("sidecar")
             .join("7zr.exe")
     }

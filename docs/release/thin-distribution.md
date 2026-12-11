@@ -23,8 +23,8 @@ First launch:
 3. Download parts, verify part sizes and the assembled archive sha256.
 4. Extract base into `runtime` (flattening `python/`), core/torch into
    `runtime/deps/{core,torch}`.
-5. Run `runtime\python.exe sidecar\bootstrap.py` to install the offline wheels.
-6. Start `runtime\python.exe sidecar\app.py`; the same dialog then continues with
+5. Run `runtime\python.exe services\sidecar\bootstrap.py` to install the offline wheels.
+6. Start `runtime\python.exe services\sidecar\app.py`; the same dialog then continues with
    the weights pack into `<data>/assets` and mounts it into
    `resources\upstream\GPT-SoVITS` (engine source stays untouched).
 
@@ -35,7 +35,7 @@ treated as one archive and extracted without bootstrap.
 ## Build and split
 
 ```powershell
-pnpm stage:engine                     # vendor/GPT-SoVITS -> src-tauri/resources/upstream
+pnpm stage:engine                     # vendor/GPT-SoVITS -> apps/desktop/src-tauri/resources/upstream
 scripts\build-runtime-base.ps1
 scripts\build-deps-pack.ps1 -Kind core  -WheelsDir .cache\wheels-core
 scripts\build-deps-pack.ps1 -Kind torch -WheelsDir .cache\wheels-torch

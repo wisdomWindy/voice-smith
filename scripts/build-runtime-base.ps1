@@ -1,6 +1,6 @@
 param(
     [string]$OutFile = "$PSScriptRoot\..\dist-assets\VoiceSmith-Runtime-base.7z",
-    [string]$SevenZip = "$PSScriptRoot\..\sidecar\7zr.exe",
+    [string]$SevenZip = "$PSScriptRoot\..\services\sidecar\7zr.exe",
     [string]$PythonVersion = '3.11.9',
     [string]$PipVersion = '25.2'
 )
@@ -49,10 +49,10 @@ if ($PipVersion) {
 if ($LASTEXITCODE -ne 0) { throw "pip is not usable in the staged runtime" }
 
 # sidecar source (no virtualenv, no PyInstaller).
-Copy-Item "$PSScriptRoot\..\sidecar\*.py" $sidecar -Force
-Copy-Item "$PSScriptRoot\..\sidecar\*.txt" $sidecar -Force -ErrorAction SilentlyContinue
-Copy-Item "$PSScriptRoot\..\sidecar\7zr.exe" $sidecar -Force
-Copy-Item "$PSScriptRoot\..\sidecar\builtin_voices" $sidecar -Recurse -Force
+Copy-Item "$PSScriptRoot\..\services\sidecar\*.py" $sidecar -Force
+Copy-Item "$PSScriptRoot\..\services\sidecar\*.txt" $sidecar -Force -ErrorAction SilentlyContinue
+Copy-Item "$PSScriptRoot\..\services\sidecar\7zr.exe" $sidecar -Force
+Copy-Item "$PSScriptRoot\..\services\sidecar\builtin_voices" $sidecar -Recurse -Force
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutFile) | Out-Null
 & $SevenZip a -t7z -mx=3 $OutFile (Join-Path $stage '*') | Out-Null

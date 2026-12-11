@@ -158,11 +158,11 @@ vite.config.ts.timestamp-*
 
 # VoiceSmith local data / runtimes
 .data/
-sidecar/.venv/
+services/sidecar/.venv/
 .scaffold/
-src-tauri/target/
+apps/desktop/src-tauri/target/
 engine/
-sidecar/voicesmith-engine/
+services/sidecar/voicesmith-engine/
 outputs/
 *.7z
 
@@ -183,10 +183,10 @@ vendor/GPT-SoVITS/runtime/
 vendor/GPT-SoVITS/tts_infer_*.yaml
 
 # Staged Tauri resources (engine source copy for the installer; generated)
-src-tauri/resources/upstream/GPT-SoVITS/
+apps/desktop/src-tauri/resources/upstream/GPT-SoVITS/
 
 # Local build caches
 .cache/
 
 # Project-local Python 3.11 interpreter (independent of any system Python)
-sidecar/.python311/
+services/sidecar/.python311/

@@ -8,7 +8,7 @@
 
 - 引擎源码 vendor 在 `vendor/GPT-SoVITS`（追踪进仓库，快照来源与排除项见
   `vendor/GPT-SoVITS/VENDORED.md`，逐文件 sha256 见 `VENDOR_MANIFEST.json`）。
-- 安装包通过 `pnpm stage:engine` 把它复制到 `src-tauri/resources/upstream`，
+- 安装包通过 `pnpm stage:engine` 把它复制到 `apps/desktop/src-tauri/resources/upstream`，
   运行时从 `resources/upstream/GPT-SoVITS` 解析；**不再依赖 `v5-engine` 单体 Release**。
 - 不在运行时 `git pull main`；升级必须走 ADR + 回归（音质、RTF、显存、模型兼容）。
 - 权重不随源码提交：全部放 `<data>/assets`（见第 4 节），由资产包或资产页导入。
@@ -76,7 +76,7 @@
 | 日语词典 | `vendor/GPT-SoVITS/GPT_SoVITS/text/ja_userdic/` | 上游源码内 | 属于源码快照，不是权重 |
 
 资产中心要求：sha256、大小、来源、版本、许可提示；支持下载、离线导入、损坏修复。
-安装后 `sidecar/engine_paths.py` 把上述目录以 junction/symlink 挂载到引擎树
+安装后 `services/sidecar/engine_paths.py` 把上述目录以 junction/symlink 挂载到引擎树
 `GPT_SoVITS/pretrained_models`、`GPT_SoVITS/text/G2PWModel`、`tools/uvr5/uvr5_weights`、
 `tools/asr/models`、`tools/AP_BWE_main/24kto48k`、`runtime`，供上游相对路径查找。
 
@@ -161,7 +161,7 @@ python api_v2.py -a 127.0.0.1 -p 9880 -c GPT_SoVITS/configs/tts_infer.yaml
 
 ## 8. 打包注意
 
-- 引擎源码随安装包（`pnpm stage:engine` → `src-tauri/resources/upstream`），权重下载到
+- 引擎源码随安装包（`pnpm stage:engine` → `apps/desktop/src-tauri/resources/upstream`），权重下载到
   `<data>/assets`；两者在运行时用 junction/symlink 合成，不要打成一个包。
 - 打包脚本 `scripts/stage-engine.mjs` 会拒绝超过 32MB 的文件、跳过 `pretrained_models/`、
   `G2PWModel/`、`uvr5_weights/`、`asr/models/`、`24kto48k/`、`runtime/` 以及任何 junction，
@@ -169,7 +169,7 @@ python api_v2.py -a 127.0.0.1 -p 9880 -c GPT_SoVITS/configs/tts_infer.yaml
 - `api_v2.py` 使用 `tools.portable_runtime` 与 `FFMPEG_EXE`（`<engine>/runtime/ffmpeg.exe`）；
   我们把 `data/assets/bin` 挂到 `<engine>/runtime`，因此无需改上游源码。
 - PyInstaller 需要收集 GPT-SoVITS 的配置、文本前端、G2PW、BigVGAN、vocoder 等数据文件；用
-  `--collect-data`/hook。`sidecar/voicesmith-engine.spec` 已声明 `engine_paths` 等 hiddenimports。
+  `--collect-data`/hook。`services/sidecar/voicesmith-engine.spec` 已声明 `engine_paths` 等 hiddenimports。
 - 生成配置写到 `<data>/config/tts_infer_voicesmith.yaml` 并使用绝对权重路径，禁止写引擎树。
 - 模型不内置；首次运行下载/离线导入。
 - `numpy<2.0`、`pydantic<=2.10.6` 等约束必须在 sidecar 环境中锁定，避免 Tauri/前端依赖污染。
@@ -185,7 +185,7 @@ python api_v2.py -a 127.0.0.1 -p 9880 -c GPT_SoVITS/configs/tts_infer.yaml
 6. **V5**：以 `vendor/GPT-SoVITS` 快照为准（V5 Turbo 默认）；升级引擎需同时更新
    `VENDOR_MANIFEST.json` 并跑回归。
 7. **路径契约**：上游存在若干「相对 cwd / 相对包目录」的权重路径；不要逐处改源码，
-   统一由 `sidecar/engine_paths.py` 挂载资产目录解决。
+   统一由 `services/sidecar/engine_paths.py` 挂载资产目录解决。
 
 ## 10. 参考
 

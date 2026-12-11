@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useEngineStore } from '../stores/engine'
 import type { AssetPackStatus } from '../lib/engine'
-import { assetsManifest, runtimeManifest } from '../lib/release'
+import { assetsManifest, runtimeManifest } from '@voicesmith/shared'
 
 /**
  * One dialog for everything the app needs on first launch: the Python runtime,

@@ -23,12 +23,12 @@ VoiceSmith 早期把 GPT-SoVITS 源码和权重一起打进一个离线资产包
    `VENDORED.md` 记录来源/排除项，`VENDOR_MANIFEST.json` 记录逐文件 sha256。
 2. **权重与工具下沉**：离线资产包只含权重/工具，安装到 `<data>/assets`：
    `assets/gpt-sovits/...`（引擎同构路径）与 `assets/bin`（ffmpeg）。
-3. **挂载而非复制**：`sidecar/engine_paths.py` 在引擎树内为 6 个路径创建
+3. **挂载而非复制**：`services/sidecar/engine_paths.py` 在引擎树内为 6 个路径创建
    junction/symlink（`pretrained_models`、`text/G2PWModel`、`uvr5_weights`、
    `asr/models`、`24kto48k`、`runtime`），以零改上游源码的方式满足其相对路径查找。
    目标已存在为普通目录时保持原样（`unmanaged`），绝不删除用户文件。
 4. **安装包携带源码**：`pnpm stage:engine` 把 vendor 源码复制到
-   `src-tauri/resources/upstream`，Tauri/Inno 随安装包分发；Rust 解析
+   `apps/desktop/src-tauri/resources/upstream`，Tauri/Inno 随安装包分发；Rust 解析
    `VOICE_SMITH_ENGINE` → 开发态 vendor → `resources/upstream` → 旧 `<install>/engine`。
 5. **兼容旧数据**：旧单体资产包仍可安装，但只导入其中权重目录与 ffmpeg，忽略旧源码；
    旧 `<install>/engine/GPT-SoVITS`（含源码+权重）仍可被解析，已存在的就地权重目录不会

@@ -47,19 +47,19 @@ scripts\build-runtime-bundle.ps1 -Version 0.2.3 -ManifestDir dist-assets
 scripts\split-release-assets.ps1 -Version 0.2.3
 ```
 
-## Installer flow (`src-tauri/src/lib.rs`)
+## Installer flow (`apps/desktop/src-tauri/src/lib.rs`)
 
 `install_runtime(url)` accepts a bundle URL (`.json` containing `components`):
 
 1. Download `runtime-bundle.json`, then each component manifest.
 2. Download every part to `runtime-<name>.7z`, checking each part size.
 3. Verify the assembled archive size and sha256.
-4. Extract base: stage `python/` and `sidecar/`, flatten `python/*` into
+4. Extract base: stage `python/` and `services/sidecar/`, flatten `python/*` into
    `runtime/`, keep `runtime/sidecar/`.
 5. Extract core/torch under `runtime/deps/`, requiring at least one `.whl` each.
-6. Run `runtime\python.exe sidecar\bootstrap.py` (working dir `runtime`). The
+6. Run `runtime\python.exe services\sidecar\bootstrap.py` (working dir `runtime`). The
    log is `data/logs/bootstrap.log`; on failure the log tail is returned.
-7. Start `runtime\python.exe sidecar\app.py` with `--port`, `--token`,
+7. Start `runtime\python.exe services\sidecar\app.py` with `--port`, `--token`,
    `--data-dir`; wait up to 30s for the port.
 
 Progress events (`runtime-progress`) are weighted by component sizes and end at
@@ -76,7 +76,7 @@ the split runtime.
 
 ## Bootstrap details
 
-`sidecar/bootstrap.py` runs:
+`services/sidecar/bootstrap.py` runs:
 
 ```text
 python -m pip install --no-index --no-cache-dir <all runtime/deps/**/*.whl>
@@ -106,16 +106,16 @@ CI (`release-all.yml`, `runtime-windows`) downloads the core/torch wheels with
   per-component sha256 verification, base flattening, and deps extraction paths.
 - `cargo test --lib` passes: 3 tests (bundle JSON parsing, sha/progress helpers,
   base + core/torch extraction layout using a real 7zr archive).
-- `python -m py_compile sidecar/*.py scripts/**/*.py` passes (25 files).
+- `python -m py_compile services/sidecar/*.py scripts/**/*.py` passes (25 files).
 - `pnpm build` (`vue-tsc --noEmit` + Vite) passes with the new
   `runtime-bundle.json` URL in `src/lib/release.ts`.
 - Rebuilt `VoiceSmith-Runtime-base.7z` (14,325,240 bytes,
   `a69a47cd...`) and verified the installed layout:
   `runtime/python.exe` reports CPython 3.11.9 with `sys.prefix = runtime`.
-- Ran `runtime\python.exe sidecar\bootstrap.py` against the local core wheel
+- Ran `runtime\python.exe services\sidecar\bootstrap.py` against the local core wheel
   pack: 47 wheels installed offline, then imported fastapi/uvicorn/pydantic/
   librosa/numpy/scipy/soundfile/numba successfully.
-- Started `runtime\python.exe sidecar\app.py --port 8799 --token ... --data-dir ...`
+- Started `runtime\python.exe services\sidecar\app.py --port 8799 --token ... --data-dir ...`
   and `GET /health` returned 200 (`status=ok`).
 - `scripts/split-release-assets.ps1` generated all three component manifests and
   `runtime-bundle.json` (3 components) from local archives; recomputing sha256

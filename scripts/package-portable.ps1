@@ -11,10 +11,10 @@ if (-not (Test-Path (Join-Path $Release "voice-smith.exe"))) {
 
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 Copy-Item (Join-Path $Release "voice-smith.exe") $Dest -Force
-Copy-Item (Join-Path $root "sidecar\7zr.exe") $Dest -Force
+Copy-Item (Join-Path $root "services\sidecar\7zr.exe") $Dest -Force
 
 # Engine source ships with the app; weights are downloaded into data/assets.
-$staged = Join-Path $root "src-tauri\resources\upstream"
+$staged = Join-Path $root "apps\desktop\src-tauri\resources\upstream"
 if (-not (Test-Path (Join-Path $staged "GPT-SoVITS"))) {
   Write-Host "staging engine source..."
   & node (Join-Path $root "scripts\stage-engine.mjs")

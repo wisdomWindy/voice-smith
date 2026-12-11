@@ -12,7 +12,7 @@ VoiceSmith/                         安装目录（Inno Setup 薄安装器）
   resources/upstream/GPT-SoVITS/    vendored 引擎源码（约 49MB，随安装包分发）
   runtime/                          首启下载并解压
     python.exe                      embeddable CPython 3.11 + pip
-    sidecar/                        app.py / engine_paths.py / ...
+    services/sidecar/                        app.py / engine_paths.py / ...
     deps/core/*.whl                 FastAPI/uvicorn + 音频 DSP
     deps/torch/*.whl                torch/torchaudio cu128
   data/                             数据根（<install>/data；调试态 %APPDATA%）
@@ -29,7 +29,7 @@ VoiceSmith/                         安装目录（Inno Setup 薄安装器）
 ```
 
 关键点：**引擎源码来自 `vendor/GPT-SoVITS`，权重只存在于 `data/assets`**。
-运行时 `sidecar/engine_paths.py` 会把 `data/assets` 的权重目录以 junction（Windows）
+运行时 `services/sidecar/engine_paths.py` 会把 `data/assets` 的权重目录以 junction（Windows）
 或 symlink（POSIX）挂载到引擎树中，上游代码里的相对路径无需改动：
 
 | 上游相对路径 | 挂载来源 |
@@ -49,7 +49,7 @@ VoiceSmith/                         安装目录（Inno Setup 薄安装器）
 
 | 组件 | 产物 | 内容 | 安装位置 |
 |---|---|---|---|
-| base | `VoiceSmith-Runtime-base.7z` | CPython 3.11 embeddable、pip、`sidecar/*.py` | `runtime/` 与 `runtime/sidecar/` |
+| base | `VoiceSmith-Runtime-base.7z` | CPython 3.11 embeddable、pip、`services/sidecar/*.py` | `runtime/` 与 `runtime/sidecar/` |
 | core | `VoiceSmith-Deps-core.7z` | `core/*.whl` | `runtime/deps/core/` |
 | torch | `VoiceSmith-Deps-torch.7z` | `torch/*.whl`（cu128） | `runtime/deps/torch/` |
 
@@ -109,7 +109,7 @@ manifest.json       每个文件的 size + sha256
 `%APPDATA%\com.voicesmith.desktop\engine\GPT-SoVITS`。构建时只拷贝白名单目录，
 不会把引擎源码或 Python 运行时打进资产包。
 
-`sidecar/asset_install.py` 兼容三种包布局：
+`services/sidecar/asset_install.py` 兼容三种包布局：
 
 1. 新布局 `gpt-sovits/` + `bin/`：解压后复制到 `data/assets`；
 2. 旧单体包 `engine/GPT-SoVITS/`：只导入其中的权重目录与 `runtime/ffmpeg*.exe`，
@@ -121,7 +121,7 @@ manifest.json       每个文件的 size + sha256
 
 ## Sidecar 入口模式
 
-`sidecar/entry.py` 同时服务源码与 PyInstaller（macOS 旧路径）：
+`services/sidecar/entry.py` 同时服务源码与 PyInstaller（macOS 旧路径）：
 
 ```text
 voicesmith-engine.exe --port ... --token ... --data-dir ...   启动 FastAPI
@@ -132,8 +132,8 @@ voicesmith-engine.exe --run-script <script> --engine <root>   用冻结解释器
 Windows 拆分运行时不再冻结 sidecar，而是：
 
 ```text
-runtime\python.exe sidecar\bootstrap.py                      安装 deps/core + deps/torch 的 wheel
-runtime\python.exe sidecar\app.py --port ... --token ...      启动 FastAPI
+runtime\python.exe services\sidecar\bootstrap.py                      安装 deps/core + deps/torch 的 wheel
+runtime\python.exe services\sidecar\app.py --port ... --token ...      启动 FastAPI
 ```
 
 `real_engine.py` 在源码模式下回退到当前解释器；`training.py` 复用同一解释器运行上游
@@ -142,7 +142,7 @@ runtime\python.exe sidecar\app.py --port ... --token ...      启动 FastAPI
 ## 构建顺序
 
 ```powershell
-# 1) 引擎源码 staged 到 src-tauri/resources/upstream（安装包内分发）
+# 1) 引擎源码 staged 到 apps/desktop/src-tauri/resources/upstream（安装包内分发）
 pnpm stage:engine
 
 # 2) 运行时组件
@@ -162,13 +162,13 @@ pnpm tauri build --no-bundle
 ```
 
 `pnpm tauri build` 的 `beforeBuildCommand` 会先执行 `pnpm stage:engine`；Inno 脚本
-把 `src-tauri/resources/upstream` 装到 `{app}\resources\upstream`。
+把 `apps/desktop/src-tauri/resources/upstream` 装到 `{app}\resources\upstream`。
 
 wheel 目录可以用以下命令准备（示例）：
 
 ```powershell
 python -m pip download --dest .cache\wheels-core `
-  -r sidecar\requirements.txt librosa scikit-learn soundfile scipy numpy numba
+  -r services\sidecar\requirements.txt librosa scikit-learn soundfile scipy numpy numba
 python -m pip download --dest .cache\wheels-torch `
   --index-url https://download.pytorch.org/whl/cu128 `
   --extra-index-url https://pypi.org/simple `
@@ -185,11 +185,11 @@ python -m pip download --dest .cache\wheels-torch `
 2. 检测 `runtime\python.exe` + `runtime\sidecar\app.py`，缺失则下载
    `runtime-bundle.json`，读取 base/core/torch 组件 manifest。
 3. 逐组件下载分卷、校验大小、拼接、校验 sha256。
-4. 解压 base：`python/*` 展平到 `runtime/`，`sidecar/` 保持为 `runtime/sidecar/`。
+4. 解压 base：`python/*` 展平到 `runtime/`，`services/sidecar/` 保持为 `runtime/sidecar/`。
 5. 解压 core/torch 到 `runtime/deps/{core,torch}/`。
-6. 运行 `runtime\python.exe sidecar\bootstrap.py`，用 `pip install --no-index` 安装
+6. 运行 `runtime\python.exe services\sidecar\bootstrap.py`，用 `pip install --no-index` 安装
    两个 wheel 目录；日志写入 `data/logs/bootstrap.log`。
-7. 运行 `runtime\python.exe sidecar\app.py`，等待端口就绪后返回。
+7. 运行 `runtime\python.exe services\sidecar\app.py`，等待端口就绪后返回。
 8. 同一个弹窗继续触发离线权重资产安装：下载 → sha256 → 7zr 解压 → 写入
    `data/assets` → 创建引擎挂载 → 重启 sidecar。使用规约在首次安装时一并记录，
    失败后重试会从断点继续。
@@ -203,7 +203,7 @@ Rust `start_engine` 解析 sidecar 与引擎：
 1. `VOICE_SMITH_PYTHON` / `VOICE_SMITH_RUNTIME` / `VOICE_SMITH_ENGINE_EXE` 显式覆盖（调试）
 2. `runtime/python.exe` + `runtime/sidecar/app.py`（Windows 拆分运行时）
 3. `resource_dir/voicesmith-engine/voicesmith-engine.exe`（macOS 旧冻结路径）
-4. 开发态 `sidecar/.venv/Scripts/python.exe sidecar/app.py`
+4. 开发态 `services/sidecar/.venv/Scripts/python.exe services/sidecar/app.py`
 
 引擎源码按以下顺序解析（`resolve_engine_source`，与 `engine_paths.py` 对齐）：
 

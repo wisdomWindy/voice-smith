@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Compile Python sidecar
-        run: python -m compileall -q sidecar
+        run: python -m compileall -q services/sidecar
       - name: Engine path self-check
         run: python scripts/engine_paths_selfcheck.py
 
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Cargo check
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+        run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Cargo test
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib

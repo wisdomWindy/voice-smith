@@ -4,9 +4,9 @@
   "version": "1.0.4",
   "identifier": "com.voicesmith.desktop",
   "build": {
-    "beforeDevCommand": "pnpm stage:engine && pnpm dev",
+    "beforeDevCommand": "pnpm -w run stage:engine && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm stage:engine && pnpm build",
+    "beforeBuildCommand": "pnpm -w run stage:engine && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -36,9 +36,11 @@
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "resources": {
-      "../sidecar/7zr.exe": "7zr.exe",
+      "../../../services/sidecar/7zr.exe": "7zr.exe",
       "icons/icon.ico": "icon.ico",
       "resources/upstream/": "upstream/"
     },

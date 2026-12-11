@@ -41,7 +41,7 @@ GPT-SoVITS 引擎源码（vendor/GPT-SoVITS） + 权重（<data>/assets） + SQL
 | Python 运行时 | `<install>/runtime`、`runtime/deps/{core,torch}` | 运行时 bundle 下载 |
 
 sidecar 启动时把 `<data>/assets` 里的权重目录以 junction/symlink 挂载进引擎树
-（`sidecar/engine_paths.py`），因此上游相对路径（`GPT_SoVITS/pretrained_models`、
+（`services/sidecar/engine_paths.py`），因此上游相对路径（`GPT_SoVITS/pretrained_models`、
 `GPT_SoVITS/text/G2PWModel`、`tools/uvr5/uvr5_weights`、`runtime/ffmpeg.exe`）
 照常工作，而仓库里永远没有权重字节。引擎树只读时（例如 macOS .app），会复制一份
 源码到 `<data>/engine/GPT-SoVITS-src` 后再挂载。
@@ -61,14 +61,14 @@ sidecar 启动时把 `<data>/assets` 里的权重目录以 junction/symlink 挂�
 pnpm install
 
 # Python 3.11 sidecar 环境
-uv venv --python 3.11 sidecar\.venv
-uv pip install --python sidecar\.venv\Scripts\python.exe -r sidecar\requirements.txt
+uv venv --python 3.11 services\sidecar\.venv
+uv pip install --python services\sidecar\.venv\Scripts\python.exe -r services\sidecar\requirements.txt
 
 # 引擎源码已 vendor 在仓库内（vendor/GPT-SoVITS，锁定快照；不要另建 engine/）
 pnpm check:engine
 
 # 引擎 Python 依赖（torch 按显卡 CUDA 版本单独安装）
-uv pip install --python sidecar\.venv\Scripts\python.exe -r sidecar\engine-requirements.txt
+uv pip install --python services\sidecar\.venv\Scripts\python.exe -r services\sidecar\engine-requirements.txt
 ```
 
 模型权重不放仓库：开发态可直接把权重导入 `<repo>/.data/assets/gpt-sovits/`，
@@ -76,7 +76,7 @@ uv pip install --python sidecar\.venv\Scripts\python.exe -r sidecar\engine-requi
 它们挂载进 `vendor/GPT-SoVITS`。
 
 PyTorch 需按显卡选择：RTX 50 系用 CUDA 12.8 wheel（`torch 2.7.x+cu128`）。
-`uv pip install --python sidecar\.venv\Scripts\python.exe --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/ torch==2.7.1 torchaudio==2.7.1`
+`uv pip install --python services\sidecar\.venv\Scripts\python.exe --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/ torch==2.7.1 torchaudio==2.7.1`
 
 ## 模型资产
 
@@ -109,7 +109,7 @@ V5 Turbo（48k，4 步）默认；V5 Dev 作为质量档；不再支持 V4/V3/V2
 pnpm tauri dev
 ```
 
-Rust 会选空闲端口、生成 token，并启动 `sidecar/.venv/Scripts/python.exe sidecar/app.py`。
+Rust 会选空闲端口、生成 token，并启动 `services/sidecar/.venv/Scripts/python.exe services/sidecar/app.py`。
 sidecar 日志：
 
 ```text
@@ -120,7 +120,7 @@ sidecar 日志：
 
 ```powershell
 # 终端 1
-sidecar\.venv\Scripts\python.exe sidecar\app.py --port 8765 --token dev-token --data-dir .data
+services\sidecar\.venv\Scripts\python.exe services\sidecar\app.py --port 8765 --token dev-token --data-dir .data
 
 # 终端 2
 pnpm dev
@@ -177,8 +177,8 @@ scripts\publish-release.ps1 -Version 0.1.0
 
 ```text
 src/                     Vue 3 前端
-src-tauri/               Tauri 2 Rust 壳（resources/upstream 由 pnpm stage:engine 生成）
-sidecar/                 Python FastAPI sidecar（engine_paths.py 定义路径契约）
+apps/desktop/src-tauri/               Tauri 2 Rust 壳（resources/upstream 由 pnpm stage:engine 生成）
+services/sidecar/                 Python FastAPI sidecar（engine_paths.py 定义路径契约）
 vendor/GPT-SoVITS/       引擎源码（只读；权重不提交）
 <data>/assets/           权重/工具资产库（开发态 .data/assets，不入库）
 scripts/                 构建、打包、分卷、路径自检

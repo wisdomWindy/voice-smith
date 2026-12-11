@@ -9,7 +9,7 @@ param(
     ),
     [string]$AsrRoot = "$env:APPDATA\com.voicesmith.desktop\models\faster-whisper",
     [string]$OutFile = "$PSScriptRoot\..\dist-assets\VoiceSmith-Offline-Assets.7z",
-    [string]$SevenZip = "$PSScriptRoot\..\sidecar\7zr.exe",
+    [string]$SevenZip = "$PSScriptRoot\..\services\sidecar\7zr.exe",
     [string]$Version = '0.3.0',
     [switch]$SkipOptional
 )
