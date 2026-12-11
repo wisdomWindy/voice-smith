@@ -82,8 +82,8 @@ fn save_close_behavior(path: &Path, value: CloseBehavior) -> Result<(), String> 
     let payload = SettingsFile {
         close_behavior: Some(value),
     };
-    let text =
-        serde_json::to_string_pretty(&payload).map_err(|error| format!("序列化设置失败：{error}"))?;
+    let text = serde_json::to_string_pretty(&payload)
+        .map_err(|error| format!("序列化设置失败：{error}"))?;
     fs::write(path, format!("{text}\n")).map_err(|error| format!("写入设置文件失败：{error}"))
 }
 
@@ -254,10 +254,7 @@ mod tests {
         save_close_behavior(&path, CloseBehavior::Quit).expect("save quit");
         assert_eq!(load_close_behavior(&path), CloseBehavior::Quit);
         save_close_behavior(&path, CloseBehavior::MinimizeToTray).expect("save minimize");
-        assert_eq!(
-            load_close_behavior(&path),
-            CloseBehavior::MinimizeToTray
-        );
+        assert_eq!(load_close_behavior(&path), CloseBehavior::MinimizeToTray);
         cleanup(&path);
     }
 

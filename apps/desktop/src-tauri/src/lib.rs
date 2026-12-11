@@ -101,7 +101,8 @@ fn workspace_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn install_root() -> PathBuf {    if cfg!(debug_assertions) {
+fn install_root() -> PathBuf {
+    if cfg!(debug_assertions) {
         return workspace_root();
     }
     std::env::current_exe()
@@ -126,14 +127,23 @@ fn resolve_python(root: &PathBuf) -> PathBuf {
             return PathBuf::from(explicit);
         }
     }
-    let venv = root.join("services").join("sidecar").join(".venv").join("Scripts").join("python.exe");
+    let venv = root
+        .join("services")
+        .join("sidecar")
+        .join(".venv")
+        .join("Scripts")
+        .join("python.exe");
     if venv.exists() {
         return venv;
     }
     PathBuf::from("python")
 }
 
-fn find_packaged_engine(resource_root: &PathBuf, dev_root: &PathBuf, data_dir: &Path) -> Option<PathBuf> {
+fn find_packaged_engine(
+    resource_root: &PathBuf,
+    dev_root: &PathBuf,
+    data_dir: &Path,
+) -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("VOICE_SMITH_ENGINE_EXE") {
         let path = PathBuf::from(explicit);
         if path.exists() {
@@ -144,17 +154,37 @@ fn find_packaged_engine(resource_root: &PathBuf, dev_root: &PathBuf, data_dir: &
     let candidates = [
         data_dir.join("runtime").join(exe_name),
         resource_root.join("voicesmith-engine").join(exe_name),
-        resource_root.join("resources").join("voicesmith-engine").join(exe_name),
-        resource_root.join("engine").join("voicesmith-engine").join(exe_name),
+        resource_root
+            .join("resources")
+            .join("voicesmith-engine")
+            .join(exe_name),
+        resource_root
+            .join("engine")
+            .join("voicesmith-engine")
+            .join(exe_name),
     ];
     let mut candidates = candidates.to_vec();
     if cfg!(debug_assertions) {
-        candidates.push(dev_root.join("services").join("sidecar").join("voicesmith-engine").join(exe_name));
+        candidates.push(
+            dev_root
+                .join("services")
+                .join("sidecar")
+                .join("voicesmith-engine")
+                .join(exe_name),
+        );
     }
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|path| path.parent().map(|p| p.to_path_buf())) {
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(|p| p.to_path_buf()))
+    {
         for candidate in [
-            exe_dir.join("voicesmith-engine").join("voicesmith-engine.exe"),
-            exe_dir.join("resources").join("voicesmith-engine").join("voicesmith-engine.exe"),
+            exe_dir
+                .join("voicesmith-engine")
+                .join("voicesmith-engine.exe"),
+            exe_dir
+                .join("resources")
+                .join("voicesmith-engine")
+                .join("voicesmith-engine.exe"),
         ] {
             if candidate.exists() {
                 return Some(candidate);
@@ -193,8 +223,14 @@ fn engine_source_candidates(
     }
     candidates.extend([
         resource_root.join("upstream").join("GPT-SoVITS"),
-        resource_root.join("resources").join("upstream").join("GPT-SoVITS"),
-        install_root.join("resources").join("upstream").join("GPT-SoVITS"),
+        resource_root
+            .join("resources")
+            .join("upstream")
+            .join("GPT-SoVITS"),
+        install_root
+            .join("resources")
+            .join("upstream")
+            .join("GPT-SoVITS"),
         install_root.join("upstream").join("GPT-SoVITS"),
         // legacy: one offline pack installed source + weights under <install>/engine
         install_root.join("engine").join("GPT-SoVITS"),
@@ -327,7 +363,10 @@ fn start_engine(app: &tauri::AppHandle, state: &EngineState) -> Result<EngineInf
         command.arg(&embedded_script);
         (runtime_root.clone(), command)
     } else if let Some(exe) = packaged {
-        let root = exe.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| dev_root.clone());
+        let root = exe
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| dev_root.clone());
         (root, Command::new(&exe))
     } else {
         let script = dev_root.join("services").join("sidecar").join("app.py");
@@ -610,7 +649,10 @@ fn find_7zr(app: &tauri::AppHandle) -> Option<PathBuf> {
         resource_root.join("resources").join("7zr.exe"),
         resource_root.join("resources").join("7zr"),
     ];
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|v| v.to_path_buf())) {
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|v| v.to_path_buf()))
+    {
         candidates.push(exe_dir.join("7zr.exe"));
         candidates.push(exe_dir.join("7zr"));
     }
@@ -651,17 +693,17 @@ fn runtime_status(app: tauri::AppHandle) -> RuntimeStatus {
     let py = dir.join(python_exe_name());
     let script = dir.join("sidecar").join("app.py");
     let deps = dir.join("deps");
-    let split_ready = py.exists()
-        && script.exists()
-        && deps.join("core").is_dir()
-        && deps.join("torch").is_dir();
+    let split_ready =
+        py.exists() && script.exists() && deps.join("core").is_dir() && deps.join("torch").is_dir();
     let marker_ok = fs::read_to_string(dir.join(".voicesmith-runtime"))
         .map(|value| value.trim() == RUNTIME_REVISION)
         .unwrap_or(false);
     let installed = frozen.exists() || (split_ready && marker_ok);
     RuntimeStatus {
         installed,
-        path: if frozen.exists() { frozen } else { py }.to_string_lossy().to_string(),
+        path: if frozen.exists() { frozen } else { py }
+            .to_string_lossy()
+            .to_string(),
     }
 }
 
@@ -790,11 +832,15 @@ fn resolve_runtime_plan(
         let manifest_sha = manifest.sha256.trim().to_lowercase();
         let bundle_sha = component.sha256.trim().to_lowercase();
         if !manifest_sha.is_empty() && !bundle_sha.is_empty() && manifest_sha != bundle_sha {
-            return Err(format!("{name} manifest sha256 does not match runtime-bundle.json"));
+            return Err(format!(
+                "{name} manifest sha256 does not match runtime-bundle.json"
+            ));
         }
         if let (Some(manifest_size), Some(bundle_size)) = (manifest.size, component.size) {
             if manifest_size != bundle_size {
-                return Err(format!("{name} manifest size does not match runtime-bundle.json"));
+                return Err(format!(
+                    "{name} manifest size does not match runtime-bundle.json"
+                ));
             }
         }
         let expected = if !manifest_sha.is_empty() {
@@ -815,7 +861,9 @@ fn resolve_runtime_plan(
     }
     for required in ["base", "core", "torch"] {
         if !plans.iter().any(|plan| plan.name == required) {
-            return Err(format!("runtime bundle is missing the {required} component"));
+            return Err(format!(
+                "runtime bundle is missing the {required} component"
+            ));
         }
     }
     plans.sort_by_key(|plan| match plan.name.as_str() {
@@ -866,12 +914,7 @@ fn download_component(
         emit_runtime_progress(
             app,
             component_progress(*downloaded, total),
-            &format!(
-                "Downloading {} ({}/{})",
-                plan.name,
-                index + 1,
-                part_count
-            ),
+            &format!("Downloading {} ({}/{})", plan.name, index + 1, part_count),
         );
     }
     drop(output);
@@ -909,9 +952,7 @@ fn extract_7zr(seven: &Path, pack: &Path, dest: &Path) -> Result<(), String> {
         .stderr(Stdio::null());
     #[cfg(target_os = "windows")]
     command.creation_flags(CREATE_NO_WINDOW);
-    let status = command
-        .status()
-        .map_err(|e| format!("7zr failed: {e}"))?;
+    let status = command.status().map_err(|e| format!("7zr failed: {e}"))?;
     if !status.success() {
         return Err(format!("7zr extract failed: {status}"));
     }
@@ -1049,8 +1090,7 @@ fn install_runtime_base(
             if entry.file_name().to_string_lossy() == "python" {
                 continue;
             }
-            fs::rename(entry.path(), runtime.join(entry.file_name()))
-                .map_err(|e| e.to_string())?;
+            fs::rename(entry.path(), runtime.join(entry.file_name())).map_err(|e| e.to_string())?;
         }
     } else {
         move_dir_contents(staging, runtime)?;
@@ -1297,7 +1337,9 @@ fn delete_project(path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn delete_output(path: String) -> Result<(), String> {
-    let target = PathBuf::from(&path).canonicalize().map_err(|e| e.to_string())?;
+    let target = PathBuf::from(&path)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     let root = install_root().join("data").join("outputs");
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     if !target.starts_with(&root) {
@@ -1386,9 +1428,7 @@ fn import_dataset_files(
         if !src.is_file() {
             return Err(format!("音频文件不存在：{raw}"));
         }
-        let file_name = src
-            .file_name()
-            .ok_or_else(|| format!("无效路径：{raw}"))?;
+        let file_name = src.file_name().ok_or_else(|| format!("无效路径：{raw}"))?;
         let dest = dir.join(file_name);
         fs::copy(&src, &dest).map_err(|e| e.to_string())?;
         copied.push(dest.to_string_lossy().to_string());
@@ -1522,7 +1562,13 @@ mod tests {
             "workspace root not found: {}",
             root.display()
         );
-        assert!(root.join("apps").join("desktop").join("src-tauri").join("Cargo.toml").is_file());
+        assert!(
+            root.join("apps")
+                .join("desktop")
+                .join("src-tauri")
+                .join("Cargo.toml")
+                .is_file()
+        );
     }
 
     fn seven_zip() -> PathBuf {
@@ -1548,10 +1594,7 @@ mod tests {
     }
 
     fn test_root(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "voicesmith-{name}-{}",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir().join(format!("voicesmith-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         root
@@ -1609,7 +1652,9 @@ mod tests {
             let stage = root.join(format!("{kind}-stage"));
             fs::create_dir_all(stage.join(kind)).unwrap();
             fs::write(
-                stage.join(kind).join(format!("{kind}-1.0-py3-none-any.whl")),
+                stage
+                    .join(kind)
+                    .join(format!("{kind}-1.0-py3-none-any.whl")),
                 b"wheel",
             )
             .unwrap();
@@ -1651,7 +1696,12 @@ mod tests {
     fn engine_source_finds_bundled_upstream() {
         let root = test_root("engine-upstream");
         let install = root.join("install");
-        make_engine(&install.join("resources").join("upstream").join("GPT-SoVITS"));
+        make_engine(
+            &install
+                .join("resources")
+                .join("upstream")
+                .join("GPT-SoVITS"),
+        );
 
         let found = engine_source_candidates(
             &root.join("repo"),
@@ -1782,7 +1832,10 @@ mod cleanup_tests {
             message.contains("runtime.locked"),
             "error should name the blocking path: {message}"
         );
-        assert!(message.contains("请全部关闭后重试"), "error should stay actionable: {message}");
+        assert!(
+            message.contains("请全部关闭后重试"),
+            "error should stay actionable: {message}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

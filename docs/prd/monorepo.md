@@ -278,7 +278,7 @@ Tauri 构建（`pnpm tauri build`）**不纳入 Turbo 任务图**：它依赖 ca
 
 | # | 问题 | 建议 |
 | --- | --- | --- |
-| Q1 | `packages/shared` 首版放什么？是否可先为空包 | 倾向：先建包并只放「发布渠道常量 + IPC 契约类型」；若评审认为单一消费者，降级为空包占位 |
+| Q1 | `packages/shared` 首版放什么？是否可先为空包 | **已决议（2026-12-11）**：保留包，只放发布渠道常量与清单 URL 构造；若 1.0.5 前仍只有 `apps/desktop` 一个消费者则降级回应用内。详见 `docs/requests/monorepo-migration/design/shared-package-decision.md` |
 | Q2 | 是否在 CI 开 Turbo 远端缓存 | 首版只开本地缓存；多包后再评估 |
 | Q3 | `dsh-plugins` 是否需要独立发布流程 | 本期不需要，仅纳入工作区 |
 | Q4 | 是否把 `services/sidecar` 也纳入 Turbo 任务图（如 `compileall`、`pytest`） | 可加 `test:sidecar` 根脚本；Turbo 不管 Python |

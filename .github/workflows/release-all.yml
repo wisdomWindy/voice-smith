@@ -6,6 +6,11 @@ on:
       version:
         description: 'Version without v prefix'
         required: true
+      dry_run:
+        description: 'Build and verify only: keep the release as a draft, do not touch latest.json'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -231,6 +236,7 @@ jobs:
             && echo "weight assets manifest present" \
             || echo "weight assets not published yet: run release-packs before announcing the release"
       - name: Publish updater manifest
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -242,4 +248,12 @@ jobs:
           python scripts/ci/make_latest_json.py
           gh release upload "v$VERSION" latest.json --repo "${{ github.repository }}" --clobber
           gh release edit "v$VERSION" --repo "${{ github.repository }}" --draft=false --latest
+      - name: Dry run summary
+        if: ${{ inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "dry run: release v$VERSION kept as draft, latest.json untouched"
+          gh release view "v$VERSION" --repo "${{ github.repository }}" --json draft,assets \
+            --jq '{draft: .draft, assets: (.assets | length)}'
 
