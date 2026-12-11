@@ -19,7 +19,7 @@
 | AC4 | Rust 编译与测试通过（含新单测） | `cargo check` / `cargo test --lib` | pass | check 0；**18 passed**（17 旧 + `workspace_root_finds_monorepo_root`） |
 | AC5 | cargo target_dir 仍在仓库根 `.cache` | `cargo metadata` | pass | `target_directory = <root>\.cache/tauri-target` |
 | AC6 | 开发态冒烟：窗口、托盘、右键菜单、引擎 | Vite 1420 + debug exe + Win32 消息 | pass | 见 §3 |
-| AC7 | 安装包构建 | `tauri build --no-bundle` | pass（受限） | release exe 产出；完整 NSIS 需签名私钥，交由 CI |
+| AC7 | 安装包构建 | 本地 NSIS + `tauri build --no-bundle` | pass | 见 §4：安装包 294.6 MiB，`7zr.exe` + 255 个 `upstream` 文件进入安装脚本 |
 | AC8 | 旧路径无残留 | 全仓 grep（排除历史工件） | pass | 0 命中；修复 1 处注释 |
 | AC9 | 版本单一真源 | `pnpm sync:version` 两次 | pass | 第二次输出 `already at 1.0.4`；4 个清单均为 1.0.4 |
 | AC10 | 文档路径更新 | 抽样 + 全仓 grep | pass | README 目录树、packaging/ADR/release 文档已更新；`docs/prd/monorepo.md` 保持历史原样 |
@@ -48,7 +48,21 @@ data/engine.pid: 存在                             # install_root() = workspace
 | release 产物路径 | `.cache/tauri-target/release/voice-smith.exe`（与工作流期望一致） |
 | `resources` 映射（`../../../services/sidecar/7zr.exe`） | 目标文件存在 |
 | `frontendDist`（`../dist`） | `apps/desktop/dist` 存在 |
-| 完整 NSIS + `.sig` | 本地无签名私钥，未执行；由 `release-all` 覆盖 |
+| 完整 NSIS + `.sig` | 本地无签名私钥，未执行签名；由 `release-all` 覆盖 |
+
+### 4.1 本地 NSIS 安装包证据
+
+以 `--config` 临时关闭 `createUpdaterArtifacts`（不生成签名，仅验证打包）：
+
+```text
+bundle/nsis/VoiceSmith_1.0.4_x64-setup.exe  294.61 MiB
+installer.nsi:
+  File /a "/oname=7zr.exe" "...\apps\desktop\src-tauri\..\..\..\services\sidecar\7zr.exe"
+  oname=upstream 指令: 255 条（GPT_SoVITS 全量源码）
+  总 File 指令: 260
+```
+
+结论：`resources` 映射在新目录结构下正确，安装包体积与已发布的 1.0.4（293.9 MB）一致。
 
 ## 5. 有意未测维度
 
