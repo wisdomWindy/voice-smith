@@ -190,3 +190,9 @@ apps/desktop/src-tauri/resources/upstream/GPT-SoVITS/
 
 # Project-local Python 3.11 interpreter (independent of any system Python)
 services/sidecar/.python311/
+
+# Dev runtime downloads (install_root = repo root in debug builds)
+runtime/
+runtime-*.bin
+runtime-staging/
+runtime.old*

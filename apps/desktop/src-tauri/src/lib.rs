@@ -686,6 +686,28 @@ fn platform_tag() -> &'static str {
     }
 }
 
+/// In debug builds the sidecar runs from `services/sidecar/.venv` against the
+/// vendored engine, so the embedded runtime is never used. Report it as
+/// available so first-run setup does not download a 3.4 GB runtime the
+/// developer build cannot use.
+fn dev_sidecar_ready() -> bool {
+    if !cfg!(debug_assertions) {
+        return false;
+    }
+    let root = workspace_root();
+    root.join("services")
+        .join("sidecar")
+        .join("app.py")
+        .is_file()
+        && root
+            .join("services")
+            .join("sidecar")
+            .join(".venv")
+            .join("Scripts")
+            .join("python.exe")
+            .is_file()
+}
+
 #[tauri::command]
 fn runtime_status(app: tauri::AppHandle) -> RuntimeStatus {
     let dir = runtime_dir(&app);
@@ -698,12 +720,24 @@ fn runtime_status(app: tauri::AppHandle) -> RuntimeStatus {
     let marker_ok = fs::read_to_string(dir.join(".voicesmith-runtime"))
         .map(|value| value.trim() == RUNTIME_REVISION)
         .unwrap_or(false);
-    let installed = frozen.exists() || (split_ready && marker_ok);
+    let installed = frozen.exists() || (split_ready && marker_ok) || dev_sidecar_ready();
+    let path = if frozen.exists() {
+        frozen
+    } else if py.exists() {
+        py
+    } else if dev_sidecar_ready() {
+        workspace_root()
+            .join("services")
+            .join("sidecar")
+            .join(".venv")
+            .join("Scripts")
+            .join("python.exe")
+    } else {
+        py
+    };
     RuntimeStatus {
         installed,
-        path: if frozen.exists() { frozen } else { py }
-            .to_string_lossy()
-            .to_string(),
+        path: path.to_string_lossy().to_string(),
     }
 }
 
