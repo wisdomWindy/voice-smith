@@ -4,7 +4,7 @@
   "version": "1.0.4",
   "identifier": "com.voicesmith.desktop",
   "build": {
-    "beforeDevCommand": "pnpm -w run stage:engine && pnpm dev",
+    "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm -w run stage:engine && pnpm build",
     "frontendDist": "../dist"

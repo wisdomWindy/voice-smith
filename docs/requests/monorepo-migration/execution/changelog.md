@@ -68,3 +68,11 @@
 | 完整安装包 | 本地以 `--config` 关闭 `createUpdaterArtifacts` 构建 NSIS：`VoiceSmith_1.0.4_x64-setup.exe` 294.6 MiB，`installer.nsi` 含 `7zr.exe` + 255 条 `upstream` File 指令 | 见 verification §4.1 |
 | 发布链路干跑 | `release-all` 增加 `dry_run` 输入；三次干跑修掉 `pnpm/action-setup` 版本冲突与汇总步骤字段问题；7 个构建 job 全绿，`latest` 未变 | 见 verification §4.2 |
 | `packages/shared` 存续 | 记录决策与降级步骤（1.0.5 前复核消费者数量） | `design/shared-package-decision.md`、PRD §14 Q1 |
+
+## 8. 开发启动修复（2026-12-11 晚）
+
+发现 `pnpm tauri dev` 启动失败并伴随反复重编译：
+
+- **现象**：`beforeDevCommand` 里的 `pnpm -w run stage:engine` 会重写 `apps/desktop/src-tauri/resources/upstream`（253 个文件），而 Tauri dev 监听整个 `src-tauri` 目录，每批写入都触发一次 “Rebuilding application”。
+- **修复**：`tauri.conf.json` 的 `beforeDevCommand` 改为 `pnpm dev`（dev 不需要 staged 资源：Rust 在 debug 下直接使用 `vendor/GPT-SoVITS` 与 `services/sidecar`）。`beforeBuildCommand` 保持 `pnpm -w run stage:engine && pnpm build`，安装包仍包含 `resources/upstream`。
+- **验证**：重启后日志只有一次编译，无 “Rebuilding application”；Vite 1420 就绪，窗口与托盘存在，引擎 `Uvicorn running on http://127.0.0.1:10413`。
