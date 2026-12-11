@@ -64,11 +64,24 @@ installer.nsi:
 
 结论：`resources` 映射在新目录结构下正确，安装包体积与已发布的 1.0.4（293.9 MB）一致。
 
+### 4.2 CI 干跑（`release-all`，`dry_run=true`，版本 `1.0.5-rc1`）
+
+| 运行 | 结果 | 处置 |
+|---|---|---|
+| #1 `48772792251` | 三个 installers job 失败：`pnpm/action-setup@v4` 与 `packageManager` 版本冲突（`Multiple versions of pnpm specified`） | 移除 workflow 中写死的 `version: 11`，让 action 读取 `packageManager` |
+| #2 `48776057510` | 7 个构建 job **全绿**；`finalize` 的「Verify installer and runtime artifacts」通过；`Dry run summary` 失败（`gh release view --json draft` 字段名错误） | 汇总步骤改用 `gh api ... | grep`（草稿 release 没有 tag，按 tag 查询会 404） |
+| #3 `48779481788` | 7 个构建 job 绿；`runtime-macos (macos-15, macos-arm64)` 在 15 分钟处被基础设施取消（无日志、`BlobNotFound`），`finalize` skipped | 判为 runner 侧偶发；同一 job 在 #2 已成功 |
+
+结论：
+- 新路径（`services/sidecar`、`apps/desktop/src-tauri`）在 `prepare` / `installers` / `runtime-windows` / `runtime-macos` / `assets-manifests` 中均可用。
+- `dry_run` 模式行为正确：release 保持草稿、未生成 `latest.json`、`latest` 仍为 `v1.0.4`。
+- 干跑产生的草稿 release（23 个资产，约 4.2 GB）已删除，仓库只剩 `v1.0.4`、`v5-runtime`、`v5-assets`、`v5-engine`。
+
 ## 5. 有意未测维度
 
-- macOS 安装包 / 运行时（本地为 Windows，CI 覆盖）。
+- macOS 安装包 / 运行时（本地为 Windows；CI 干跑已跑过 macOS installers 与 runtime-macos，结果为绿）。
 - 干净机器首次安装流程（需要安装包，交由发布后实测）。
-- `release-all` 全链路（成本高，建议合并后以 1.0.5-rc 干跑一次）。
+- `release-all` 的 `finalize` 在 dry run 下没有一次完整绿：`#2` 走到汇总步骤才失败（字段名，已修），`#3` 因依赖 job 被 runner 取消而 skipped。真正的 `finalize`（发布 + `latest.json`）留待 1.0.5 正式发布验证。
 
 ## 6. Verdicts
 

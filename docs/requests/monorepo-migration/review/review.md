@@ -10,9 +10,9 @@
 
 | ID | 发现 | 处理 |
 |---|---|---|
-| N1 | `apps/desktop/src-tauri/src/lib.rs` 中 `install_root()` 存在**改造前就有的** rustfmt 违规（`{    if cfg!` 单行），`cargo fmt --check` 会报 | 未改：属于既有代码且不在本次范围；CI 不跑 fmt。已在 changelog 外记录，建议单独清理 |
-| N2 | `@voicesmith/shared` 目前只有一个消费者（desktop） | PRD §14 Q1 已决策：先承载跨包/跨语言边界的稳定契约；若后续仍无第二消费者，可降级回 `apps/desktop/src/lib/` |
-| N3 | 完整 NSIS 安装包未在本机构建（无签名私钥） | 由 CI `release-all` 覆盖；合并后建议以 1.0.5-rc 干跑一次 |
+| N1 | `apps/desktop/src-tauri/src/lib.rs` 中 `install_root()` 存在**改造前就有的** rustfmt 违规（`{    if cfg!` 单行），`cargo fmt --check` 会报 | **已处理**：`cargo fmt` 全量格式化（独立提交），`cargo fmt --check` 通过 |
+| N2 | `@voicesmith/shared` 目前只有一个消费者（desktop） | PRD §14 Q1 已决策并落地：保留包承载跨包/跨语言边界契约；`design/shared-package-decision.md` 记录 1.0.5 前的复核与降级步骤 |
+| N3 | 完整 NSIS 安装包未在本机构建（无签名私钥） | **已处理**：本地 `--no-bundle` 与 `--config` 关闭签名后构建 NSIS 均成功；CI `release-all` 干跑验证新路径，真发布仍由 `release-all` 带签名执行 |
 | N4 | 本机 `services/sidecar/.venv/pyvenv.cfg` 修复属于环境修复，未入库 | 文档已说明；新克隆环境按 README 重建 venv 即可 |
 
 ## 2. 复核要点

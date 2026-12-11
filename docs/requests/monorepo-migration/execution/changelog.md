@@ -59,3 +59,12 @@
 | 工作流路径同步 | 发布基础设施（PRD §8） | A6 | `none` |
 
 无用户可见文案或功能变化。
+
+## 7. 待办清理（2026-12-11 晚）
+
+| 待办 | 处理 | 证据 |
+|---|---|---|
+| rustfmt 既有违规 | `cargo fmt`（`lib.rs` 141 行、`window.rs` 9 行格式化），独立提交 | `cargo fmt --check` 退出码 0；测试仍 18 passed |
+| 完整安装包 | 本地以 `--config` 关闭 `createUpdaterArtifacts` 构建 NSIS：`VoiceSmith_1.0.4_x64-setup.exe` 294.6 MiB，`installer.nsi` 含 `7zr.exe` + 255 条 `upstream` File 指令 | 见 verification §4.1 |
+| 发布链路干跑 | `release-all` 增加 `dry_run` 输入；三次干跑修掉 `pnpm/action-setup` 版本冲突与汇总步骤字段问题；7 个构建 job 全绿，`latest` 未变 | 见 verification §4.2 |
+| `packages/shared` 存续 | 记录决策与降级步骤（1.0.5 前复核消费者数量） | `design/shared-package-decision.md`、PRD §14 Q1 |
