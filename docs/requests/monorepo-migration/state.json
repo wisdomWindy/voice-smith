@@ -6,20 +6,24 @@
     "snapshot": "artifacts/prd-snapshot.md",
     "confirmed_decisions": ["standard-layout", "pnpm+turbo", "single-version", "one-shot-migration", "shared-holds-channel-contract"]
   },
-  "stage": "execute",
-  "status": "in_progress",
+  "stage": "complete",
+  "status": "completed",
   "artifacts": {
     "request": "request.md",
     "prd_snapshot": "artifacts/prd-snapshot.md",
     "spec": "spec/spec.md",
     "architecture_design": "design/architecture-design.md",
-    "plan": "plan/plan.md"
+    "plan": "plan/plan.md",
+    "task_board": "plan/task-board.md",
+    "changelog": "execution/changelog.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
   },
   "routing": {
     "page_design_required": false,
     "page_design_reason": "无页面布局/样式变更",
     "architecture_design_required": true,
-    "architecture_design_reason": "模块边界、目录结构、依赖方向、路径解析与构建拓扑均变化"
+    "architecture_design_reason": "目录结构、包边界、依赖方向、路径解析与构建拓扑均变化"
   },
   "approvals": {
     "spec_approved": true,
@@ -27,15 +31,15 @@
   },
   "speed_profile": {
     "level": "S3 broad",
-    "reason": "跨应用、Rust、Python、插件与发布流水线的结构性迁移，影响面广且一次性搬家",
+    "reason": "跨应用、Rust、Python、插件与发布流水线的结构性迁移",
     "context_budget": "full",
     "artifact_density": "full"
   },
   "module_flow": null,
   "loop": {
-    "iteration": 2,
-    "state": "running",
-    "last_completed_stage": "plan",
+    "iteration": 4,
+    "state": "complete",
+    "last_completed_stage": "review",
     "pending_gate": null,
     "reentry_reason": "new_request"
   }

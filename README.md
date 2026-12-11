@@ -176,15 +176,19 @@ scripts\publish-release.ps1 -Version 0.1.0
 ## 目录
 
 ```text
-src/                     Vue 3 前端
-apps/desktop/src-tauri/               Tauri 2 Rust 壳（resources/upstream 由 pnpm stage:engine 生成）
-services/sidecar/                 Python FastAPI sidecar（engine_paths.py 定义路径契约）
+apps/desktop/            Vue 3 前端（index.html、src/、public/、vite 配置）
+apps/desktop/src-tauri/  Tauri 2 Rust 壳（resources/upstream 由 pnpm stage:engine 生成）
+services/sidecar/        Python FastAPI sidecar（engine_paths.py 定义路径契约）
+packages/shared/         跨包共享的发布渠道契约（v5-runtime 清单地址）
+packages/dsh-plugins/    DSH 插件（sovits-autopilot）
 vendor/GPT-SoVITS/       引擎源码（只读；权重不提交）
 <data>/assets/           权重/工具资产库（开发态 .data/assets，不入库）
 scripts/                 构建、打包、分卷、路径自检
 docs/GPT-SoVITS-integration.md
 docs/requests/...        需求/spec/plan/工件
 PRD.md                   PRD v3.0
+pnpm-workspace.yaml      工作区定义
+turbo.json               任务编排
 ```
 
 ## 下一步
