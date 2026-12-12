@@ -1,7 +1,7 @@
 {
   "name": "voice-smith",
   "private": true,
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "GPT-SoVITS 桌面配音工坊（Tauri 2 + Vue 3 + Python sidecar）",
   "type": "module",
   "packageManager": "pnpm@11.28.5",
