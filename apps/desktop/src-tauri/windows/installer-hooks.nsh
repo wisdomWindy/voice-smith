@@ -30,17 +30,14 @@
   Delete "$INSTDIR\data\engine.pid"
   Sleep 800
 
-  ; Updates must never reuse the previous Python runtime or vendored engine
-  ; sources: the runtime pack carries the sidecar code, so a stale copy can
-  ; silently keep old behaviour. User data (data/, projects/) is preserved.
-  ; If the runtime is still locked, park it instead of leaving stale code.
-  DetailPrint "VoiceSmith: removing previous runtime and engine files"
+  ; Updates must never reuse the previous sidecar code: the runtime pack carries
+  ; it, so a stale copy can silently keep old behaviour. The `deps` wheel packs
+  ; (~3.4 GB, revision-checked by the app) are kept: the app reuses them and only
+  ; re-downloads the 14 MB base. User data (data/, projects/) is preserved.
+  DetailPrint "VoiceSmith: removing previous sidecar code"
   RMDir /r "$INSTDIR\runtime.old"
-  RMDir /r "$INSTDIR\runtime"
-  ${If} ${FileExists} "$INSTDIR\runtime\python.exe"
-    DetailPrint "VoiceSmith: runtime is still locked, parking it as runtime.old"
-    Rename "$INSTDIR\runtime" "$INSTDIR\runtime.old"
-  ${EndIf}
+  RMDir /r "$INSTDIR\runtime\sidecar"
+  Delete "$INSTDIR\runtime\.voicesmith-runtime"
   RMDir /r "$INSTDIR\runtime-staging"
   Delete "$INSTDIR\runtime-*.7z"
   RMDir /r "$INSTDIR\upstream"

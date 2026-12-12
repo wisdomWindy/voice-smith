@@ -1105,6 +1105,30 @@ fn remove_runtime_dir(runtime: &Path) -> Result<(), String> {
     remove_dir_resilient(runtime, "旧运行时")
 }
 
+/// Marker written after a runtime component is extracted, so a later install can
+/// reuse the multi-GB wheel packs instead of downloading them again.
+fn component_marker(runtime: &Path, name: &str) -> PathBuf {
+    runtime.join("deps").join(format!(".installed-{name}"))
+}
+
+fn component_ready(runtime: &Path, name: &str, sha256: &str) -> bool {
+    if sha256.is_empty() {
+        return false;
+    }
+    runtime.join("deps").join(name).is_dir()
+        && fs::read_to_string(component_marker(runtime, name))
+            .map(|value| value.trim() == sha256)
+            .unwrap_or(false)
+}
+
+fn mark_component_installed(runtime: &Path, name: &str, sha256: &str) -> Result<(), String> {
+    if sha256.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir_all(runtime.join("deps")).map_err(|e| e.to_string())?;
+    fs::write(component_marker(runtime, name), sha256).map_err(|e| e.to_string())
+}
+
 fn install_runtime_base(
     seven: &Path,
     pack: &Path,
@@ -1115,6 +1139,19 @@ fn install_runtime_base(
     extract_7zr(seven, pack, staging)?;
     let python_dir = staging.join("python");
     let has_python_dir = python_dir.is_dir();
+    // Keep the revision-pinned wheel packs across updates: the base reinstall
+    // only replaces the Python runtime and sidecar code, so `deps/` is moved
+    // aside and restored afterwards instead of being downloaded again.
+    let deps = runtime.join("deps");
+    let deps_keep = runtime
+        .parent()
+        .map(|parent| parent.join("runtime-deps.keep"))
+        .unwrap_or_else(|| runtime.join("deps.keep"));
+    let had_deps = deps.is_dir();
+    if had_deps {
+        let _ = fs::remove_dir_all(&deps_keep);
+        fs::rename(&deps, &deps_keep).map_err(|e| format!("无法暂存运行时依赖目录: {e}"))?;
+    }
     remove_runtime_dir(runtime)?;
     fs::create_dir_all(runtime).map_err(|e| e.to_string())?;
     if has_python_dir {
@@ -1128,6 +1165,13 @@ fn install_runtime_base(
         }
     } else {
         move_dir_contents(staging, runtime)?;
+    }
+    if had_deps && deps_keep.is_dir() {
+        let restored = runtime.join("deps");
+        if restored.exists() {
+            let _ = fs::remove_dir_all(&restored);
+        }
+        fs::rename(&deps_keep, &restored).map_err(|e| format!("无法恢复运行时依赖目录: {e}"))?;
     }
     // End-of-run cleanup is best effort: next install cleans staging at start.
     let _ = remove_dir_resilient(staging, "运行时解压临时目录");
@@ -1279,25 +1323,40 @@ fn install_runtime_blocking(
     emit_runtime_progress(app, 4, "Reading runtime bundle");
     let plans = resolve_runtime_plan(&data_dir, url.trim(), sha256)?;
     let bundle_install = plans.iter().any(|plan| plan.name != "runtime");
-    let total: u64 = plans.iter().filter_map(|plan| plan.size).sum();
+    let target = runtime_dir(app);
+    // Runtime deps (core/torch wheels) are revision-pinned and cost ~3.4 GB:
+    // reuse the installed copy when its recorded hash matches the bundle.
+    let reuse: Vec<bool> = plans
+        .iter()
+        .map(|plan| plan.name != "base" && component_ready(&target, &plan.name, &plan.sha256))
+        .collect();
+    let total: u64 = plans
+        .iter()
+        .zip(&reuse)
+        .filter(|(_, skip)| !**skip)
+        .filter_map(|(plan, _)| plan.size)
+        .sum();
     let mut downloaded = 0u64;
-    let mut packs = Vec::new();
-    for plan in &plans {
+    let mut packs: Vec<Option<PathBuf>> = Vec::new();
+    for (plan, skip) in plans.iter().zip(&reuse) {
+        if *skip {
+            packs.push(None);
+            continue;
+        }
         emit_runtime_progress(
             app,
             component_progress(downloaded, total),
             &format!("Downloading {} runtime component", plan.name),
         );
-        packs.push(download_component(
+        packs.push(Some(download_component(
             app,
             &data_dir,
             plan,
             &mut downloaded,
             total,
-        )?);
+        )?));
     }
 
-    let target = runtime_dir(app);
     let staging = data_dir.join("runtime-staging");
     stop_engine(state);
     // Any failure after the download must not leave multi-GB packs on disk.
@@ -1316,13 +1375,28 @@ fn install_runtime_blocking(
                 .iter()
                 .position(|plan| plan.name == "torch")
                 .ok_or("runtime bundle is missing torch")?;
+            let base_pack = packs[base_index]
+                .as_ref()
+                .ok_or("runtime base pack was not downloaded")?;
             emit_runtime_progress(app, 94, "Installing runtime base");
-            install_runtime_base(&seven, &packs[base_index], &target, &staging)?;
-            emit_runtime_progress(app, 96, "Installing core dependencies");
-            install_runtime_deps(&seven, &packs[core_index], &target, "core")?;
-            emit_runtime_progress(app, 97, "Installing torch dependencies");
-            install_runtime_deps(&seven, &packs[torch_index], &target, "torch")?;
-            for pack in &packs {
+            install_runtime_base(&seven, base_pack, &target, &staging)?;
+            if !reuse[core_index] {
+                let pack = packs[core_index]
+                    .as_ref()
+                    .ok_or("runtime core pack was not downloaded")?;
+                emit_runtime_progress(app, 96, "Installing core dependencies");
+                install_runtime_deps(&seven, pack, &target, "core")?;
+                mark_component_installed(&target, "core", &plans[core_index].sha256)?;
+            }
+            if !reuse[torch_index] {
+                let pack = packs[torch_index]
+                    .as_ref()
+                    .ok_or("runtime torch pack was not downloaded")?;
+                emit_runtime_progress(app, 97, "Installing torch dependencies");
+                install_runtime_deps(&seven, pack, &target, "torch")?;
+                mark_component_installed(&target, "torch", &plans[torch_index].sha256)?;
+            }
+            for pack in packs.iter().flatten() {
                 let _ = fs::remove_file(pack);
             }
             emit_runtime_progress(app, 98, "Installing Python dependencies");
@@ -1336,8 +1410,9 @@ fn install_runtime_blocking(
             emit_runtime_progress(app, 99, "Starting engine");
         } else {
             emit_runtime_progress(app, 90, "Extracting runtime");
-            install_legacy_pack(&seven, &packs[0], &target, &staging)?;
-            for pack in &packs {
+            let pack = packs[0].as_ref().ok_or("runtime pack was not downloaded")?;
+            install_legacy_pack(&seven, pack, &target, &staging)?;
+            for pack in packs.iter().flatten() {
                 let _ = fs::remove_file(pack);
             }
             emit_runtime_progress(app, 99, "Starting engine");
@@ -1345,7 +1420,7 @@ fn install_runtime_blocking(
         Ok(())
     })();
     if let Err(error) = install_result {
-        for pack in &packs {
+        for pack in packs.iter().flatten() {
             let _ = fs::remove_file(pack);
         }
         return Err(error);
@@ -1661,6 +1736,53 @@ mod tests {
         assert_eq!(component_progress(0, 100), 6);
         assert!(component_progress(100, 100) <= 92);
         assert!(component_progress(100, 100) > 80);
+    }
+
+    #[test]
+    fn component_ready_requires_matching_marker() {
+        let root = test_root("component-marker");
+        let runtime = root.join("runtime");
+        fs::create_dir_all(runtime.join("deps").join("torch")).unwrap();
+        assert!(!component_ready(&runtime, "torch", "abc"));
+        mark_component_installed(&runtime, "torch", "abc").unwrap();
+        assert!(component_ready(&runtime, "torch", "abc"));
+        assert!(!component_ready(&runtime, "torch", "changed"));
+        assert!(!component_ready(&runtime, "core", "abc"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn base_install_keeps_existing_deps() {
+        let root = test_root("base-keeps-deps");
+        let seven = seven_zip();
+
+        fs::create_dir_all(root.join("base/python")).unwrap();
+        fs::write(root.join("base/python/python.exe"), b"stub").unwrap();
+        fs::create_dir_all(root.join("base/sidecar")).unwrap();
+        fs::write(root.join("base/sidecar/app.py"), b"print('app')").unwrap();
+        let base_pack = root.join("base.7z");
+        make_archive(&root.join("base").join("*"), &base_pack);
+
+        let runtime = root.join("runtime");
+        fs::create_dir_all(runtime.join("deps").join("torch")).unwrap();
+        fs::write(
+            runtime.join("deps").join("torch").join("torch.whl"),
+            b"wheel",
+        )
+        .unwrap();
+
+        install_runtime_base(&seven, &base_pack, &runtime, &root.join("staging")).unwrap();
+
+        assert!(runtime.join(python_exe_name()).is_file());
+        assert!(runtime.join("sidecar").join("app.py").is_file());
+        assert!(
+            runtime
+                .join("deps")
+                .join("torch")
+                .join("torch.whl")
+                .is_file()
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

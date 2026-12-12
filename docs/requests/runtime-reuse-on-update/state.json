@@ -1,0 +1,26 @@
+{
+  "request_id": "runtime-reuse-on-update",
+  "source": { "type": "bugfix", "instruction": "在软件内部更新为什么每次都要下载一次" },
+  "stage": "complete",
+  "status": "completed",
+  "artifacts": {
+    "request": "request.md",
+    "verification": "verification/verification.md",
+    "review": "review/review.md"
+  },
+  "routing": {
+    "page_design_required": false,
+    "architecture_design_required": false,
+    "architecture_design_reason": "安装器清理策略 + 安装器组件复用判断，不改变模块边界"
+  },
+  "approvals": { "spec_approved": true, "plan_approved": true },
+  "speed_profile": { "level": "S2 scoped", "context_budget": "scoped", "artifact_density": "compact" },
+  "module_flow": null,
+  "loop": {
+    "iteration": 3,
+    "state": "complete",
+    "last_completed_stage": "review",
+    "pending_gate": null,
+    "reentry_reason": "new_request"
+  }
+}
