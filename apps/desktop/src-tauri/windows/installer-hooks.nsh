@@ -9,8 +9,12 @@
 ; well instead of guessing by image name and risking other Python installs.
 !macro NSIS_HOOK_PREINSTALL
   DetailPrint "VoiceSmith: closing running instances"
-  ExecWait '"$SYSDIR\taskkill.exe" /F /IM voice-smith.exe'
-  ExecWait '"$SYSDIR\taskkill.exe" /F /IM voicesmith-engine.exe'
+  ; nsExec runs console tools with a hidden window; plain ExecWait flashes a
+  ; black console window for every taskkill call.
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM voice-smith.exe'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM voicesmith-engine.exe'
+  Pop $0
 
   ClearErrors
   FileOpen $0 "$INSTDIR\data\engine.pid" r
@@ -19,7 +23,8 @@
     FileClose $0
     ${If} $1 != ""
       DetailPrint "VoiceSmith: stopping the bundled engine"
-      ExecWait '"$SYSDIR\taskkill.exe" /F /T /PID $1'
+      nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /PID $1'
+      Pop $0
     ${EndIf}
   ${EndIf}
   Delete "$INSTDIR\data\engine.pid"
